@@ -58,6 +58,9 @@ type ChatModelSelectionStatus = {
 	/** Sticky reasoning effort / OpenCode variant id. */
 	effort: string | undefined;
 	setEffort: (effort: string) => void;
+	/** Maximum number of agents (subagents) this chat can use. Default 1. */
+	maxAgents: number;
+	setMaxAgents: (maxAgents: number) => void;
 	/**
 	 * Last known display name / effort options for optimistic first paint
 	 * before `provider.list` resolves.

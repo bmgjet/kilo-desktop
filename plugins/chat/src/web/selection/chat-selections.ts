@@ -15,6 +15,8 @@ export type ModelSelectionState = {
 	effort: string | undefined;
 	efforts: readonly ModelSelectorEffortOption[] | undefined;
 	effortByModel: Readonly<Record<string, string>>;
+	/** Maximum number of agents (subagents) this chat can use. Default 1. */
+	maxAgents: number;
 	dirty: boolean;
 };
 

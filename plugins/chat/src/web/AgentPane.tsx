@@ -47,6 +47,7 @@ import type { PromptPart } from "./runtime/prompt-options";
 import { chatSystemPrompt, sessionFolders, type PromptFolder } from "../shared/system-prompt";
 import { useChatRuntime } from "./runtime/use-chat-runtime";
 import { ComposerSelectionProvider, type PromptSelection } from "./selection/composer-selection";
+import { getMaxAgents } from "./selection/kilo-model-selector";
 import { prepareForPrompt, useModelSourcesRef } from "./selection/model-source";
 import {
 	ClientSlashSelectionProvider,
@@ -185,7 +186,14 @@ function AgentPane({
 				directory: current.directory,
 			})
 			.catch(() => undefined);
-		return chatSystemPrompt(folders, config?.instructions ?? []);
+		const instructions = [...(config?.instructions ?? [])];
+		const maxAgents = getMaxAgents();
+		if (maxAgents > 0) {
+			instructions.push(
+				`IMPORTANT: You must use at most ${maxAgents} agents (subagents) in this session. Do not exceed ${maxAgents} agents unless the user explicitly instructs you to use more.`,
+			);
+		}
+		return chatSystemPrompt(folders, instructions);
 	};
 
 	const track = useTracker();

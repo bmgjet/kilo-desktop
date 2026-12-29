@@ -100,6 +100,8 @@ async function renderSelector({
 				setModel: () => undefined,
 				effort: undefined,
 				setEffort: () => undefined,
+				maxAgents: 1,
+				setMaxAgents: () => undefined,
 				name: undefined,
 				efforts: undefined,
 				catalog: undefined,

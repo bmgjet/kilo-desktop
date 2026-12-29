@@ -48,12 +48,18 @@ export function sessionFolders(
 export function chatSystemPrompt(
 	folders: readonly PromptFolder[],
 	instructions: readonly string[],
+	maxAgents?: number,
 ): string {
+	const maxAgentsInstruction =
+		maxAgents !== undefined && maxAgents > 0
+			? `Max agents ${maxAgents} unless stated otherwise.`
+			: undefined;
 	return [
 		DESKTOP_CONTEXT_START,
 		workspaceSystemPrompt(folders),
 		HTML_RENDER_SYSTEM_PROMPT,
 		VERIFY_BEFORE_CLAIMING_SYSTEM_PROMPT,
+		maxAgentsInstruction,
 		...instructions,
 		DESKTOP_CONTEXT_END,
 	]

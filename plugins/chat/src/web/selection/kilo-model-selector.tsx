@@ -61,6 +61,14 @@ import {
 	PopoverTitle,
 	PopoverTrigger,
 } from "@kilo-desktop/ui/components/popover";
+import {
+	Select,
+	SelectContent,
+	SelectGroup,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@kilo-desktop/ui/components/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kilo-desktop/ui/components/tooltip";
 import { CommandItem } from "@kilo-desktop/ui/components/command";
 import { cn } from "@kilo-desktop/ui/lib/utils";
@@ -94,7 +102,6 @@ import type { ModelCostTier } from "./model-cost";
 import {
 	ModelSelector,
 	ModelSelectorContent,
-	ModelSelectorEffort,
 	ModelSelectorEmpty,
 	ModelSelectorItem,
 	ModelSelectorList,
@@ -102,6 +109,7 @@ import {
 	ModelSelectorSearch,
 	ModelSelectorValue,
 	useModelSelectorContext,
+	useModelSelectorEfforts,
 	type ModelSelectorEffortOption,
 } from "./model-selector";
 
@@ -990,9 +998,7 @@ export const KiloModelSelectorContent: FC<Pick<ComposerActionPopoverProps, "open
 						)}
 					</div>
 				</div>
-				{isCatalogPending || showLocalModelLoading ? null : (
-					<ModelSelectorEffort data-qa-id="kilo-model-selector-effort" />
-				)}
+				{isCatalogPending || showLocalModelLoading ? null : <KiloModelSelectorEffortAndAgents />}
 			</ModelSelectorContent>
 		</ModelSelectorRoot>
 	);
@@ -2080,3 +2086,75 @@ const ModelCostIndicator: FC<{ tier: ModelCostTier; modelId: string; disabled: b
 
 // Re-export compound namespace for callers that want ModelSelector.*
 export { ModelSelector };
+
+/**
+ * Global max agents limit store.
+ * Simple module-level store with a single global value (default 1).
+ */
+let globalMaxAgents = 1;
+const maxAgentsListeners = new Set<() => void>();
+
+export function getMaxAgents(): number {
+	return globalMaxAgents;
+}
+
+export function setMaxAgents(value: number): void {
+	globalMaxAgents = value;
+	for (const listener of maxAgentsListeners) listener();
+}
+
+export function subscribeMaxAgents(listener: () => void): () => void {
+	maxAgentsListeners.add(listener);
+	return () => maxAgentsListeners.delete(listener);
+}
+
+/**
+ * Effort selector with 2-row layout: label on top, select below.
+ */
+const KiloModelSelectorEffortAndAgents: FC = () => {
+	const { efforts, effort, setEffort } = useModelSelectorEfforts();
+
+	return (
+		<div
+			data-slot="model-selector-effort"
+			className="flex cursor-default flex-col gap-1 border-t px-3 py-2"
+			onKeyDown={(e) => {
+				if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "Home" || e.key === "End") {
+					e.stopPropagation();
+				}
+			}}
+		>
+			<span className="text-muted-foreground text-xs font-medium">Effort</span>
+			{efforts?.length ? (
+				<Select
+					items={efforts.map((option) => ({ label: option.name, value: option.id }))}
+					value={effort ?? efforts[0]?.id}
+					modal={false}
+					onValueChange={(next) => {
+						if (next != null) setEffort(next);
+					}}
+				>
+					<SelectTrigger
+						size="sm"
+						aria-label="Reasoning effort"
+						data-qa-id="model-selector-effort-select"
+						className="w-full"
+					>
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent align="start" side="top">
+						<SelectGroup>
+							{efforts.map((item) => (
+								<SelectItem key={item.id} value={item.id}>
+									{item.name}
+								</SelectItem>
+							))}
+						</SelectGroup>
+					</SelectContent>
+				</Select>
+			) : (
+				<div className="text-muted-foreground py-1 text-xs">No effort options</div>
+			)}
+		</div>
+	);
+};

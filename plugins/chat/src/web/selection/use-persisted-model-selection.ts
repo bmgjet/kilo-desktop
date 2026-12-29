@@ -17,6 +17,7 @@ import {
 	type KiloModelRef,
 } from "./model-catalog";
 import { normalizeEfforts, preserveEffort, resolveCatalogModel } from "./model-selection-utils";
+import { setMaxAgents as setGlobalMaxAgents } from "./kilo-model-selector";
 
 const NO_RECENT_MODELS: readonly KiloModelRef[] = [];
 
@@ -57,6 +58,7 @@ const DEFAULT_SELECTION: SelectionState = {
 	effort: undefined,
 	efforts: undefined,
 	effortByModel: {},
+	maxAgents: 1,
 	dirty: false,
 };
 
@@ -383,6 +385,7 @@ export function usePersistedModelSelection(
 						next.model,
 						next.effort,
 					),
+					maxAgents: existing?.maxAgents ?? DEFAULT_SELECTION.maxAgents,
 					dirty: false,
 				},
 			};
@@ -402,6 +405,23 @@ export function usePersistedModelSelection(
 		drafts.update((current) => (Object.keys(current).length === 0 ? current : {}));
 	};
 
+	const setMaxAgents = (next: number) => {
+		if (opensUnknownChat) return;
+		store.update((current) => {
+			const active = current[scope] ?? selection;
+			return {
+				...current,
+				[scope]: {
+					...active,
+					maxAgents: next,
+					dirty: true,
+				},
+			};
+		});
+		// Also update the global store so the system prompt uses the correct value
+		setGlobalMaxAgents(next);
+	};
+
 	return {
 		model,
 		/** Catalog-validated model that is safe to send to Kilo. */
@@ -415,6 +435,8 @@ export function usePersistedModelSelection(
 		/** Effort options for the optimistic trigger before the catalog loads. */
 		efforts,
 		setEffort,
+		maxAgents: selection.maxAgents,
+		setMaxAgents,
 		hydrateThreadModel,
 		markThreadLoaded,
 		promoteDraftModel,

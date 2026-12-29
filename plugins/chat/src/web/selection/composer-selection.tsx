@@ -222,6 +222,8 @@ export function ComposerSelectionProvider({
 		setModel: modelSelection.setModel,
 		effort: modelSelection.effort,
 		setEffort: modelSelection.setEffort,
+		maxAgents: modelSelection.maxAgents,
+		setMaxAgents: modelSelection.setMaxAgents,
 		name: modelSelection.name,
 		efforts: modelSelection.efforts,
 		catalog,

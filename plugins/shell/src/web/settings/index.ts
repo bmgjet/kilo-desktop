@@ -5,6 +5,7 @@ import {
 	KeyboardIcon,
 	PaletteIcon,
 	ShieldIcon,
+	WrenchIcon,
 } from "lucide-react";
 
 import type { ComponentType } from "react";
@@ -19,6 +20,7 @@ import { AiProvidersSettings } from "./AiProvidersSettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { PrivacySettings } from "./PrivacySettings";
 import { ShortcutsSettings } from "./ShortcutsSettings";
+import { ToolCallsSettings } from "./ToolCallsSettings";
 
 export { SettingsLanding, SettingsLayout, SettingsSectionRoute } from "./SettingsLayout";
 export { ShortcutSettingsBridge } from "./shortcut-settings";
@@ -37,6 +39,7 @@ export function activateSettings(sdk: PluginSdk): void {
 	section("about", AboutSettings, InfoIcon);
 	section("account", AccountSettings, CircleUserIcon);
 	section("privacy", PrivacySettings, ShieldIcon);
+	section("tool-calls", ToolCallsSettings, WrenchIcon);
 	section("ai-providers", AiProvidersSettings, CpuIcon);
 	sdk.extensions.implement(AboutSection, "support", AboutSupportSection);
 }

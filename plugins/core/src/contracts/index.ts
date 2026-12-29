@@ -9,6 +9,7 @@ import { Generation } from "./generation";
 import { AiProviderPoint, Model, Models } from "./models";
 import { KiloServer } from "./server";
 import { SessionInfo } from "./session-info";
+import { ToolCalls } from "./tool-calls";
 import { AgentExtension, McpServer, ServerEnv, Tool, ToolApproval } from "./tools";
 import { KiloWorkStyle } from "./work-style";
 
@@ -22,6 +23,7 @@ export * from "./generation";
 export * from "./models";
 export * from "./server";
 export * from "./session-info";
+export * from "./tool-calls";
 export * from "./tools";
 export * from "./work-style";
 
@@ -51,6 +53,7 @@ export const CORE_DEFINITIONS: PluginDefinitions = {
 		KiloTerms,
 		Chats,
 		SessionInfo,
+		ToolCalls,
 		AgentCatalog,
 		Generation,
 		Models,

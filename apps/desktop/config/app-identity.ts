@@ -2,6 +2,7 @@ import type { ReleaseTrack } from "./release.js";
 
 const BASE_BUNDLE_ID = "ai.kilo.desktop";
 const BASE_EXECUTABLE_NAME = "kilo-desktop";
+const BASE_SETUP_EXECUTABLE_PREFIX = "Kilo";
 const BASE_SQUIRREL_NAME = "KiloDesktop";
 
 export type AppEnvironment = "development" | ReleaseTrack;
@@ -36,8 +37,8 @@ export function getDmgVolumeTitle(track: ReleaseTrack): string {
 // instead of adding a second with the same bundle ID.
 const PRODUCT_NAMES = {
 	development: "Kilo Dev",
-	preview: "Kilo",
-	stable: "Kilo",
+	preview: "kilom",
+	stable: "kilom",
 } as const satisfies Readonly<Record<AppEnvironment, string>>;
 
 // Preview and Stable share a profile so workspaces and preferences follow a
@@ -45,8 +46,8 @@ const PRODUCT_NAMES = {
 // launch when it was used last, never merged (PreviewProfileAdoption).
 const USER_DATA_NAMES = {
 	development: "Kilo Desktop Dev",
-	preview: "Kilo Desktop",
-	stable: "Kilo Desktop",
+	preview: "Kilom",
+	stable: "Kilom",
 } as const satisfies Readonly<Record<AppEnvironment, string>>;
 
 // The built installer carries version and arch like the DMG does; the
@@ -72,7 +73,7 @@ export function getAppIdentity(environment: AppEnvironment): AppIdentity {
 		environment,
 		executableName,
 		productName,
-		setupExecutableName: `${productName.replaceAll(" ", "-")}-Setup.exe`,
+		setupExecutableName: `${BASE_SETUP_EXECUTABLE_PREFIX}${machineSuffix === "dev" ? "-Dev" : ""}-Setup.exe`,
 		squirrelName,
 		userDataName: USER_DATA_NAMES[environment],
 		windowsAppUserModelId: `com.squirrel.${squirrelName}.${executableName}`,

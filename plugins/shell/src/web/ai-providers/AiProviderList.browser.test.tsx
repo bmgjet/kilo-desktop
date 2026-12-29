@@ -199,6 +199,19 @@ function fakeCore(options: FakeModelsOptions) {
 			await guard("customAiProvider");
 			return saved[aiProviderId] ?? null;
 		}),
+		fetchCustomProviderModels: vi.fn(
+			async (_input: {
+				aiProviderId?: string | undefined;
+				baseUrl: string;
+				apiKey?: string | undefined;
+				headers?: Record<string, string> | undefined;
+			}) => {
+				await guard("fetchCustomProviderModels");
+				return {
+					models: [{ id: "qwen" }, { id: "fetched-model", name: "Fetched model" }],
+				};
+			},
+		),
 		presentEnv: vi.fn(async ({ names }: { names: string[] }) => ({ names })),
 	};
 
@@ -664,6 +677,248 @@ describe("AiProviderList", () => {
 			.element(screen.getByTestId("kilo-providers-custom-dialog"))
 			.not.toBeInTheDocument();
 		await expect.element(screen.getByTestId("kilo-providers-row-local-vllm")).toBeVisible();
+	});
+
+	it("saves token limits for a new model and resets the draft", async () => {
+		const { screen, methods } = await renderList();
+		await openCustomDialog(screen);
+		await screen.getByTestId("kilo-providers-custom-name").fill("Local vLLM");
+		await screen.getByTestId("kilo-providers-custom-url").fill("http://127.0.0.1:8000/v1");
+		await screen.getByTestId("kilo-providers-model-id-input").fill("qwen");
+		await screen.getByTestId("kilo-providers-model-context-window-input").fill("128000");
+		await screen.getByTestId("kilo-providers-model-max-output-tokens-input").fill("4096");
+		await screen.getByTestId("kilo-providers-add-model").click();
+
+		await expect
+			.element(screen.getByTestId("kilo-providers-model-context-window-input"))
+			.toHaveValue(null);
+		await expect
+			.element(screen.getByTestId("kilo-providers-model-max-output-tokens-input"))
+			.toHaveValue(null);
+		await screen.getByTestId("kilo-providers-custom-save").click();
+
+		await vi.waitFor(() =>
+			expect(methods.saveCustomAiProvider).toHaveBeenCalledWith(
+				{
+					aiProviderId: "local-vllm",
+					name: "Local vLLM",
+					baseUrl: "http://127.0.0.1:8000/v1",
+					apiFormat: "openai-compatible",
+					models: [
+						{
+							modelId: "qwen",
+							name: "qwen",
+							reasoning: false,
+							attachments: false,
+							contextWindow: 128000,
+							maxOutputTokens: 4096,
+						},
+					],
+				},
+				expect.anything(),
+			),
+		);
+	});
+
+	it("saves input and output prices for a new model and resets the draft", async () => {
+		const { screen, methods } = await renderList();
+		await openCustomDialog(screen);
+		await screen.getByTestId("kilo-providers-custom-name").fill("Local vLLM");
+		await screen.getByTestId("kilo-providers-custom-url").fill("http://127.0.0.1:8000/v1");
+		await screen.getByTestId("kilo-providers-model-id-input").fill("qwen");
+		await screen.getByTestId("kilo-providers-model-input-price-input").fill("0.5");
+		await screen.getByTestId("kilo-providers-model-output-price-input").fill("1.5");
+		await screen.getByTestId("kilo-providers-add-model").click();
+
+		await expect
+			.element(screen.getByTestId("kilo-providers-model-input-price-input"))
+			.toHaveValue(null);
+		await expect
+			.element(screen.getByTestId("kilo-providers-model-output-price-input"))
+			.toHaveValue(null);
+		await screen.getByTestId("kilo-providers-custom-save").click();
+
+		await vi.waitFor(() =>
+			expect(methods.saveCustomAiProvider).toHaveBeenCalledWith(
+				{
+					aiProviderId: "local-vllm",
+					name: "Local vLLM",
+					baseUrl: "http://127.0.0.1:8000/v1",
+					apiFormat: "openai-compatible",
+					models: [
+						{
+							modelId: "qwen",
+							name: "qwen",
+							reasoning: false,
+							attachments: false,
+							inputPricePerMillion: 0.5,
+							outputPricePerMillion: 1.5,
+						},
+					],
+				},
+				expect.anything(),
+			),
+		);
+	});
+
+	it("edits saved model prices and requires both prices", async () => {
+		const { screen, methods } = await renderList({
+			aiProviders: aiProviders([], [VLLM]),
+			saved: { vllm: SAVED_VLLM },
+		});
+		await screen.getByTestId("kilo-providers-toggle-vllm").click();
+		const editor = screen.getByTestId("kilo-providers-editor-vllm");
+		await editor.getByTestId("kilo-providers-model-limits-toggle-0").click();
+		await editor.getByTestId("kilo-providers-model-limits-0-input-price-input").fill("0.5");
+		await editor.getByTestId("kilo-providers-custom-save").click();
+
+		await expect
+			.element(
+				editor
+					.getByTestId("kilo-providers-model-limits-row-0")
+					.getByText(
+						"Enter both input and output prices as non-negative numbers, or leave both blank",
+					),
+			)
+			.toBeVisible();
+		expect(methods.saveCustomAiProvider).not.toHaveBeenCalled();
+
+		await editor.getByTestId("kilo-providers-model-limits-0-output-price-input").fill("1.5");
+		await editor.getByTestId("kilo-providers-custom-save").click();
+
+		await vi.waitFor(() =>
+			expect(methods.saveCustomAiProvider).toHaveBeenCalledWith(
+				expect.objectContaining({
+					models: [
+						expect.objectContaining({
+							inputPricePerMillion: 0.5,
+							outputPricePerMillion: 1.5,
+						}),
+					],
+				}),
+				expect.anything(),
+			),
+		);
+	});
+
+	it("edits saved model token limits and rejects zero", async () => {
+		const { screen, methods } = await renderList({
+			aiProviders: aiProviders([], [VLLM]),
+			saved: {
+				vllm: {
+					...SAVED_VLLM,
+					models: [
+						{
+							modelId: "qwen",
+							name: "Qwen",
+							contextWindow: 128000,
+							maxOutputTokens: 4096,
+						},
+					],
+				},
+			},
+		});
+		await screen.getByTestId("kilo-providers-toggle-vllm").click();
+		const editor = screen.getByTestId("kilo-providers-editor-vllm");
+		await editor.getByTestId("kilo-providers-model-limits-toggle-0").click();
+		const contextWindow = editor.getByTestId("kilo-providers-model-limits-0-context-window-input");
+		await expect.element(contextWindow).toHaveValue(128000);
+		await contextWindow.fill("0");
+		await editor.getByTestId("kilo-providers-custom-save").click();
+		await expect.element(editor.getByText("Token limits must be positive integers")).toBeVisible();
+		expect(methods.saveCustomAiProvider).not.toHaveBeenCalled();
+
+		await contextWindow.fill("65536");
+		await editor.getByTestId("kilo-providers-model-limits-0-max-output-tokens-input").fill("8192");
+		await editor.getByTestId("kilo-providers-custom-save").click();
+
+		await vi.waitFor(() =>
+			expect(methods.saveCustomAiProvider).toHaveBeenCalledWith(
+				expect.objectContaining({
+					models: [expect.objectContaining({ contextWindow: 65536, maxOutputTokens: 8192 })],
+				}),
+				expect.anything(),
+			),
+		);
+	});
+
+	it("fetches models into a custom provider without duplicates", async () => {
+		const { screen, methods } = await renderList();
+		await openCustomDialog(screen);
+		const fetchButton = screen.getByTestId("kilo-providers-fetch-models");
+		await expect.element(fetchButton).toBeDisabled();
+
+		await screen.getByTestId("kilo-providers-model-id-input").fill("qwen");
+		await screen.getByTestId("kilo-providers-add-model").click();
+		await screen.getByTestId("kilo-providers-custom-url").fill("https://example.com/v1");
+		await screen.getByTestId("kilo-providers-custom-key").fill("sk-test");
+		await screen.getByTestId("kilo-providers-custom-advanced").click();
+		await screen.getByTestId("kilo-providers-header-key-input").fill("X-Title");
+		await screen.getByTestId("kilo-providers-header-value-input").fill("Desktop");
+		await screen.getByTestId("kilo-providers-add-header").click();
+		await fetchButton.click();
+
+		await vi.waitFor(() =>
+			expect(methods.fetchCustomProviderModels).toHaveBeenCalledWith(
+				{
+					baseUrl: "https://example.com/v1",
+					apiKey: "sk-test",
+					headers: { "X-Title": "Desktop" },
+				},
+				expect.anything(),
+			),
+		);
+		await expect
+			.element(screen.getByTestId("kilo-providers-model-row-0"))
+			.toHaveTextContent("qwen");
+		await expect
+			.element(screen.getByTestId("kilo-providers-model-row-1"))
+			.toHaveTextContent("fetched-model");
+		await expect.element(screen.getByTestId("kilo-providers-model-row-2")).not.toBeInTheDocument();
+	});
+
+	it("uses the saved provider identity when fetching models without changing its key", async () => {
+		const { screen, methods } = await renderList({
+			aiProviders: aiProviders([], [VLLM]),
+			saved: { vllm: { ...SAVED_VLLM, apiKey: "********" } },
+		});
+
+		await screen.getByTestId("kilo-providers-toggle-vllm").click();
+		const editor = screen.getByTestId("kilo-providers-editor-vllm");
+		await editor.getByTestId("kilo-providers-fetch-models").click();
+
+		await vi.waitFor(() =>
+			expect(methods.fetchCustomProviderModels).toHaveBeenCalledWith(
+				{
+					aiProviderId: "vllm",
+					baseUrl: "http://127.0.0.1:8000/v1",
+				},
+				expect.anything(),
+			),
+		);
+	});
+
+	it("shows an error when fetching models fails", async () => {
+		const { screen, failNext } = await renderList();
+		failNext("fetchCustomProviderModels", new KernelError("BUSINESS", "Endpoint returned 401."));
+		await openCustomDialog(screen);
+		await screen.getByTestId("kilo-providers-custom-url").fill("https://example.com/v1");
+		await screen.getByTestId("kilo-providers-fetch-models").click();
+
+		await expect.element(screen.getByText("Endpoint returned 401.")).toBeVisible();
+		await expect.element(screen.getByTestId("kilo-providers-model-row-0")).not.toBeInTheDocument();
+	});
+
+	it("shows progress while fetching models", async () => {
+		const { screen, hangNext } = await renderList();
+		hangNext("fetchCustomProviderModels");
+		await openCustomDialog(screen);
+		await screen.getByTestId("kilo-providers-custom-url").fill("https://example.com/v1");
+		await screen.getByTestId("kilo-providers-fetch-models").click();
+
+		const button = screen.getByTestId("kilo-providers-fetch-models");
+		await expect.element(button).toBeDisabled();
+		await expect.element(button).toHaveTextContent("Fetching…");
 	});
 
 	it("saves the API format, reasoning, image support and headers chosen", async () => {

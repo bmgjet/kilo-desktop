@@ -41,6 +41,30 @@ export interface ModelRow {
 	readonly name?: string;
 	readonly contextWindow?: number;
 	readonly maxOutputTokens?: number;
+	/** USD per million input tokens; blank when unknown. */
+	readonly inputPricePerMillion?: number;
+	/** USD per million output tokens; blank when unknown. */
+	readonly outputPricePerMillion?: number;
+}
+
+export function modelsFromFetch(
+	models: ReadonlyArray<{ readonly id: string; readonly name?: string | undefined }>,
+	existing: readonly ModelRow[],
+): ModelRow[] {
+	const existingIds = new Set(existing.map((model) => model.id));
+	const rows: ModelRow[] = [];
+	for (const model of models) {
+		if (existingIds.has(model.id)) continue;
+		existingIds.add(model.id);
+		rows.push({
+			rowID: crypto.randomUUID(),
+			id: model.id,
+			...(model.name ? { name: model.name } : {}),
+			reasoning: false,
+			supportsImages: false,
+		});
+	}
+	return rows;
 }
 
 export interface CustomProviderFormState {
@@ -94,6 +118,21 @@ export function validateHeaders(headers: readonly HeaderRow[]): string | null {
 	return duplicate ? `Header "${duplicate}" is duplicated` : null;
 }
 
+export const MODEL_PRICE_ERROR =
+	"Enter both input and output prices as non-negative numbers, or leave both blank";
+
+export function validateModelPrices(
+	model: Pick<ModelRow, "inputPricePerMillion" | "outputPricePerMillion">,
+): string | null {
+	const input = model.inputPricePerMillion;
+	const output = model.outputPricePerMillion;
+	const invalid =
+		(input !== undefined && (!Number.isFinite(input) || input < 0)) ||
+		(output !== undefined && (!Number.isFinite(output) || output < 0)) ||
+		(input === undefined) !== (output === undefined);
+	return invalid ? MODEL_PRICE_ERROR : null;
+}
+
 export function emptyForm(): CustomProviderFormState {
 	return {
 		name: "",
@@ -125,11 +164,17 @@ export function formFromCustomAiProvider(provider: CustomAiProvider): CustomProv
 			supportsImages: model.attachments === true,
 			...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
 			...(model.maxOutputTokens ? { maxOutputTokens: model.maxOutputTokens } : {}),
+			...(model.inputPricePerMillion !== undefined
+				? { inputPricePerMillion: model.inputPricePerMillion }
+				: {}),
+			...(model.outputPricePerMillion !== undefined
+				? { outputPricePerMillion: model.outputPricePerMillion }
+				: {}),
 		})),
 	};
 }
 
-function isHttpUrl(value: string): boolean {
+export function isHttpUrl(value: string): boolean {
 	try {
 		const url = new URL(value);
 		return url.protocol === "http:" || url.protocol === "https:";
@@ -153,6 +198,10 @@ export function toCustomAiProvider(
 	if (!isHttpUrl(baseUrl)) return { error: INVALID_BASE_URL };
 	const models = form.models.filter((model) => model.id.trim());
 	if (models.length === 0) return { error: "At least one model is required" };
+	for (const model of models) {
+		const priceError = validateModelPrices(model);
+		if (priceError) return { error: priceError };
+	}
 	const headers = Object.fromEntries(
 		form.headers
 			.map((row) => [row.key.trim(), row.value.trim()] as const)
@@ -172,6 +221,12 @@ export function toCustomAiProvider(
 			attachments: model.supportsImages,
 			...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
 			...(model.maxOutputTokens ? { maxOutputTokens: model.maxOutputTokens } : {}),
+			...(model.inputPricePerMillion !== undefined && model.outputPricePerMillion !== undefined
+				? {
+						inputPricePerMillion: model.inputPricePerMillion,
+						outputPricePerMillion: model.outputPricePerMillion,
+					}
+				: {}),
 		})),
 	};
 	const parsed = customAiProviderSchema.safeParse(provider);

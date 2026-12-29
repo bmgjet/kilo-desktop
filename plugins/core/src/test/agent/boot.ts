@@ -218,6 +218,7 @@ export async function bootAgent(options: BootOptions = {}): Promise<BootedAgent>
 						disconnectAiProvider: async () => {},
 						saveCustomAiProvider: async () => {},
 						customAiProvider: async () => null,
+						fetchCustomProviderModels: async () => ({ models: [] }),
 						presentEnv: async () => ({ names: [] }),
 					},
 				}));

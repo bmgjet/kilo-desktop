@@ -8,6 +8,8 @@ import { Workspaces } from "@kilo-desktop/plugin-work-sessions/contracts";
 import type { ComposerUsageView } from "../usage/session-model-usage";
 import { useComposerUsageView } from "../usage/use-session-model-usage";
 import { ComposerContext as ComposerUsage } from "../usage/composer-context";
+import { ContextTimelineDialog } from "../usage/ContextTimelineDialog";
+import { SpeedStatsButton } from "../usage/SpeedStatsButton";
 import { CostMeter } from "../usage/cost-meter";
 import { ComposerActionSlotView, useComposerContext } from "./composer-actions";
 
@@ -81,8 +83,12 @@ export const ComposerFooter: FC = () => {
 					name={isWorktree ? basename(directory) : undefined}
 				/>
 				<ComposerActionSlotView slot="footer" />
+				<SpeedStatsButton />
 			</div>
-			{view ? <FooterUsage view={view} /> : null}
+			<div className="relative z-10 flex shrink-0 items-center gap-2">
+				{view ? <FooterUsage view={view} /> : null}
+				<ContextTimelineDialog />
+			</div>
 		</div>
 	);
 };

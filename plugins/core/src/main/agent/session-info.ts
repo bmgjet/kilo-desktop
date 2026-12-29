@@ -993,6 +993,12 @@ export function provideSessionInfo(
 			}
 		}
 
+		function emitObserved(stats: ChatStats): void {
+			if (disposed) return;
+			ctx.emit("observed", { chatId: stats.chatId, tools: stats.toolCalls.byTool });
+			for (const child of stats.children ?? []) emitObserved(child);
+		}
+
 		function notifyAncestors(chatId: string, explicitParentId?: string): void {
 			const seen = new Set<string>([chatId]);
 			let parentId: string | null | undefined =
@@ -1036,6 +1042,7 @@ export function provideSessionInfo(
 						throw new KernelError("NOT_FOUND", `Chat ${chatId} was not found.`);
 					}
 					if (!includeSubagents) {
+						emitObserved(ownStats);
 						return ownStats;
 					}
 					const visited = new Set<string>([chatId]);
@@ -1048,7 +1055,9 @@ export function provideSessionInfo(
 						visited,
 						budget,
 					);
-					return { ...ownStats, children };
+					const result = { ...ownStats, children };
+					emitObserved(result);
+					return result;
 				},
 
 				async workSessionStats({ workSessionId, includeSubagents }): Promise<WorkSessionStats> {
@@ -1103,12 +1112,14 @@ export function provideSessionInfo(
 						}
 					}
 
-					return {
+					const result = {
 						workSessionId,
 						chats,
 						totals: aggregateStats(chats),
 						computedAt: now(),
 					};
+					for (const chat of chats) emitObserved(chat);
+					return result;
 				},
 			},
 			start() {

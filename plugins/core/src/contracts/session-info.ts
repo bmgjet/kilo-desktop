@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { defineDomainObject, method } from "@kilo-desktop/kernel";
 
+import { toolCallObservationSchema } from "./tool-calls";
+
 export const tokenCountsSchema = z.object({
 	input: z.number().nonnegative(),
 	output: z.number().nonnegative(),
@@ -180,5 +182,6 @@ export const SessionInfo = defineDomainObject({
 	},
 	events: {
 		updated: z.object({ chatId: z.string() }),
+		observed: toolCallObservationSchema,
 	},
 });

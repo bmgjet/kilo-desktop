@@ -31,7 +31,13 @@ describe("sanitizeKiloProviderEntry", () => {
 				},
 				apiKey: "sk-should-never-appear",
 			},
-			models: { " model-1 ": { name: " Model One ", limit: { context: 8_000, output: 0 } } },
+			models: {
+				" model-1 ": {
+					name: " Model One ",
+					limit: { context: 8_000, output: 0 },
+					cost: { input: 0.5, output: 1.5 },
+				},
+			},
 		});
 
 		expect(result).toEqual({
@@ -42,7 +48,13 @@ describe("sanitizeKiloProviderEntry", () => {
 					baseURL: "https://example.com/v1",
 					headers: { Authorization: "Bearer {env:AUTH_TOKEN}", "X-Test": "{env:X_TEST}" },
 				},
-				models: { "model-1": { name: "Model One", limit: { context: 8_000, output: 0 } } },
+				models: {
+					"model-1": {
+						name: "Model One",
+						limit: { context: 8_000, output: 0 },
+						cost: { input: 0.5, output: 1.5 },
+					},
+				},
 			},
 		});
 		expect(JSON.stringify(result)).not.toContain("sk-should-never-appear");
@@ -112,6 +124,8 @@ describe("toKiloProviderEntry", () => {
 							attachments: true,
 							contextWindow: 128_000,
 							maxOutputTokens: 8_000,
+							inputPricePerMillion: 0.5,
+							outputPricePerMillion: 1.5,
 						},
 						{ modelId: "small", name: "Small", contextWindow: 4_096 },
 					],
@@ -129,11 +143,65 @@ describe("toKiloProviderEntry", () => {
 						reasoning: true,
 						modalities: { input: ["text", "image"], output: ["text"] },
 						limit: { context: 128_000, output: 8_000 },
+						cost: { input: 0.5, output: 1.5 },
 					},
 					small: { name: "Small", limit: { context: 4_096, output: 0 } },
 				},
 			},
 		});
+	});
+
+	it("preserves explicit zero prices", () => {
+		expect(
+			toKiloProviderEntry(
+				{
+					aiProviderId: "free",
+					name: "Free provider",
+					baseUrl: "https://free.test/v1",
+					models: [
+						{
+							modelId: "free-model",
+							name: "Free model",
+							inputPricePerMillion: 0,
+							outputPricePerMillion: 0,
+						},
+					],
+				},
+				undefined,
+			),
+		).toEqual({
+			value: {
+				npm: "@ai-sdk/openai-compatible",
+				name: "Free provider",
+				options: { baseURL: "https://free.test/v1" },
+				models: {
+					"free-model": {
+						name: "Free model",
+						cost: { input: 0, output: 0 },
+					},
+				},
+			},
+		});
+	});
+
+	it("rejects a model with only one price", () => {
+		expect(
+			toKiloProviderEntry(
+				{
+					aiProviderId: "partial",
+					name: "Partial provider",
+					baseUrl: "https://partial.test/v1",
+					models: [
+						{
+							modelId: "model",
+							name: "Model",
+							inputPricePerMillion: 1,
+						},
+					],
+				},
+				undefined,
+			),
+		).toEqual({ error: "Enter both input and output prices, or leave both blank" });
 	});
 
 	it("keeps the existing package and the modalities attachments don't decide", () => {
@@ -211,6 +279,7 @@ describe("fromKiloProviderEntry", () => {
 				reasoning: true,
 				modalities: { input: ["text", "image"], output: ["text"] },
 				limit: { context: 128_000, output: 0 },
+				cost: { input: 0.5, output: 1.5 },
 			},
 		},
 	};
@@ -230,6 +299,8 @@ describe("fromKiloProviderEntry", () => {
 					reasoning: true,
 					attachments: true,
 					contextWindow: 128_000,
+					inputPricePerMillion: 0.5,
+					outputPricePerMillion: 1.5,
 				},
 			],
 		});
@@ -264,7 +335,7 @@ describe("withCustomProviderDeletions", () => {
 		expect(result.models.gone).toBeNull();
 	});
 
-	it("emits null when reasoning, modalities or limits are dropped from a surviving model", () => {
+	it("emits null when reasoning, modalities, limits or prices are dropped from a surviving model", () => {
 		const existing = {
 			models: {
 				keep: {
@@ -272,6 +343,7 @@ describe("withCustomProviderDeletions", () => {
 					reasoning: true,
 					modalities: { input: ["text"] },
 					limit: { context: 1, output: 1 },
+					cost: { input: 1, output: 2 },
 				},
 				odd: "not a model",
 			},
@@ -281,6 +353,7 @@ describe("withCustomProviderDeletions", () => {
 			reasoning: null,
 			modalities: null,
 			limit: null,
+			cost: null,
 		});
 	});
 

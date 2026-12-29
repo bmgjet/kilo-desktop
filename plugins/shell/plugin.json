@@ -12,6 +12,7 @@
 		"kilo.core/models": "optional",
 		"kilo.core/external-apps": "optional",
 		"kilo.core/work-style": "optional",
+		"kilo.core/tool-calls": "optional",
 		"kilo.core/server": "optional"
 	},
 	"permissions": {
@@ -373,6 +374,12 @@
 					"priority": 100
 				},
 				{
+					"id": "tool-calls",
+					"title": "Tool Calls",
+					"description": "Review tool usage, remap tool names, and set per-tool permissions.",
+					"priority": 80
+				},
+				{
 					"id": "keyboard-shortcuts",
 					"title": "Shortcuts",
 					"description": "See, change, or turn off the app's keyboard shortcuts.",
@@ -515,11 +522,6 @@
 					"required": {
 						"none": ["kilo.core/termsAccepted"]
 					}
-				},
-				{
-					"id": "sign-in",
-					"label": "Sign in",
-					"priority": 900
 				},
 				{
 					"id": "work-style",

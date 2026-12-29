@@ -33,8 +33,7 @@ import {
 	TopBarAction,
 	TopBarTitle,
 } from "../../contracts";
-// Other areas' UI the frame places: the account entry, onboarding, the survey prompt, shortcut search sync and the moved-to-v2 gate.
-import { SidebarAccount } from "../account/SidebarAccount";
+// Other areas' UI the frame places: onboarding, the survey prompt, shortcut search sync and the moved-to-v2 gate.
 import { SurveyPromptHost } from "../feedback";
 import { OnboardingHost } from "../onboarding";
 import { ShortcutSettingsBridge } from "../settings";
@@ -97,8 +96,8 @@ function SettingsButton() {
 }
 
 /**
- * The window frame: the left sidebar (navigator, then notices and the
- * account entry), top bar, the main pane, the status bar and the right
+ * The window frame: the left sidebar (navigator, then notices and settings),
+ * top bar, the main pane, the status bar and the right
  * sidebar, plus the window's take-over, dialogs, toasts and onboarding.
  * Settings is a modal routed over the home view, so the frame shows the home
  * chrome there too. Everything inside comes from contributions to kilo.shell's
@@ -173,7 +172,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
 				</SidebarContent>
 				<SidebarFooter
 					role="group"
-					aria-label="Account and settings"
+					aria-label="Sidebar controls"
 					className="gap-2 pt-[7px] pr-1 pb-2 pl-2.5"
 				>
 					<section aria-label="User controls" className="flex flex-col gap-2">
@@ -181,10 +180,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
 						{notices.map((notice) => (
 							<RenderContribution key={notice.key} contribution={notice} />
 						))}
-						<div className="flex min-w-0 items-center">
-							<div className="flex min-w-0 flex-1 items-center">
-								<SidebarAccount />
-							</div>
+						<div className="flex min-w-0 items-center justify-end">
 							<SettingsButton />
 						</div>
 					</section>

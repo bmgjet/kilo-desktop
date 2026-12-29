@@ -216,14 +216,25 @@ export const customAiProviderSchema = z.object({
 	headers: z.record(z.string().trim().min(1), z.string().trim().min(1)).optional(),
 	models: z
 		.array(
-			z.object({
-				modelId: z.string().trim().min(1),
-				name: z.string().trim().min(1).max(200),
-				reasoning: z.boolean().optional(),
-				attachments: z.boolean().optional(),
-				contextWindow: z.number().int().positive().optional(),
-				maxOutputTokens: z.number().int().positive().optional(),
-			}),
+			z
+				.object({
+					modelId: z.string().trim().min(1),
+					name: z.string().trim().min(1).max(200),
+					reasoning: z.boolean().optional(),
+					attachments: z.boolean().optional(),
+					contextWindow: z.number().int().positive().optional(),
+					maxOutputTokens: z.number().int().positive().optional(),
+					/** USD per million input tokens. */
+					inputPricePerMillion: z.number().nonnegative().optional(),
+					/** USD per million output tokens. */
+					outputPricePerMillion: z.number().nonnegative().optional(),
+				})
+				.refine(
+					(model) =>
+						(model.inputPricePerMillion === undefined) ===
+						(model.outputPricePerMillion === undefined),
+					{ message: "Enter both input and output prices, or leave both blank" },
+				),
 		)
 		.min(1),
 });
@@ -316,6 +327,23 @@ export const Models = defineDomainObject({
 		disconnectAiProvider: method(z.object({ aiProviderId: aiProviderIdSchema }), nothing),
 		/** Adds or replaces an OpenAI-compatible AI provider in the user's Kilo config. */
 		saveCustomAiProvider: method(customAiProviderSchema, nothing),
+		/** Fetches available models from a custom provider endpoint's /models API. */
+		fetchCustomProviderModels: method(
+			z.object({
+				aiProviderId: aiProviderIdSchema.optional(),
+				baseUrl: z.url(),
+				apiKey: z.string().optional(),
+				headers: z.record(z.string(), z.string()).optional(),
+			}),
+			z.object({
+				models: z.array(
+					z.object({
+						id: z.string(),
+						name: z.string().optional(),
+					}),
+				),
+			}),
+		),
 		/** The custom AI provider as saved, for editing; its key is masked. Null when absent. */
 		customAiProvider: method(
 			z.object({ aiProviderId: aiProviderIdSchema }),

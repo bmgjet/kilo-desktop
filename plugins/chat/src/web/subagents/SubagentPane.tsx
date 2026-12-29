@@ -1,10 +1,12 @@
 import { ReadonlyThreadProvider, useAuiState } from "@assistant-ui/react";
+import type { ThreadMessage } from "@assistant-ui/react";
+import type { OpenCodeThreadState } from "@assistant-ui/react-opencode";
 import { BotIcon, CircleAlertIcon } from "lucide-react";
 import type { FC, ReactNode } from "react";
 
 import type { DomainObjectState } from "@kilo-desktop/kernel";
 import { useDomainObjectState } from "@kilo-desktop/kernel/web";
-import { Chats } from "@kilo-desktop/plugin-core/contracts";
+import { Chats, Models } from "@kilo-desktop/plugin-core/contracts";
 import { WorkSessions, type PaneProps } from "@kilo-desktop/plugin-work-sessions/contracts";
 import { Spinner } from "@kilo-desktop/ui/components/spinner";
 
@@ -17,8 +19,12 @@ import {
 import { ChatPaneOpeners } from "../panes/chat-pane-openers";
 import { ChatMirror, type ChatMirrorServices } from "../runtime/chat-mirror";
 import { useOptionalOpenCodeRuntimeExtras } from "../runtime/use-optional-opencode-runtime-extras";
+import { KILO_PROVIDER_ID } from "../selection/provider-ids";
 import { ReadonlyThread } from "../thread/thread";
 import { TranscriptProviders } from "../thread/transcript-scope";
+import { ContextTimelineDialog } from "../usage/ContextTimelineDialog";
+import { SpeedStatsButton } from "../usage/SpeedStatsButton";
+import type { ThreadUsageMessage } from "../usage/session-model-usage";
 import { childSessionIdForToolCall, selectSubagentTranscript } from "./subagent-state";
 
 const EMPTY_MESSAGES: readonly never[] = [];
@@ -99,6 +105,49 @@ export function SubagentView({ childSessionId }: { childSessionId: string | unde
 	);
 }
 
+function SubagentTranscriptToolbar({
+	messages,
+	state,
+}: {
+	messages: readonly ThreadMessage[];
+	state: OpenCodeThreadState;
+}) {
+	const contextWindow =
+		useDomainObjectState(Models, (modelsState: DomainObjectState<typeof Models>) => {
+			const model = state.session?.model;
+			if (!model) return 0;
+			const modelInfo = Object.values(modelsState.models).find(
+				(entry) => entry.aiProviderId === model.providerID && entry.modelId === model.id,
+			);
+			const gatewayDetails =
+				model.providerID === KILO_PROVIDER_ID
+					? modelsState.gatewayCatalog.details.find((entry) => entry.modelId === model.id)
+					: undefined;
+			return gatewayDetails?.contextWindow ?? modelInfo?.contextWindow ?? 0;
+		}) ?? 0;
+	const isRunning =
+		state.runState.type === "streaming" ||
+		state.runState.type === "cancelling" ||
+		state.runState.type === "reverting" ||
+		state.sessionStatus?.type === "busy" ||
+		state.sessionStatus?.type === "retry";
+	const usageMessages = messages as readonly ThreadUsageMessage[];
+
+	return (
+		<div
+			className="flex shrink-0 items-center justify-end gap-1 border-b p-1.5"
+			data-qa-id="subagent-pane-stats-toolbar"
+		>
+			<SpeedStatsButton
+				messages={usageMessages}
+				isRunning={isRunning}
+				sessionId={state.sessionId}
+			/>
+			<ContextTimelineDialog messages={usageMessages} contextWindow={contextWindow} />
+		</div>
+	);
+}
+
 function SubagentTranscript({ childSessionId }: { childSessionId: string | undefined }): ReactNode {
 	const extras = useOptionalOpenCodeRuntimeExtras();
 	const messages = useAuiState((state) => {
@@ -150,13 +199,16 @@ function SubagentTranscript({ childSessionId }: { childSessionId: string | undef
 	}
 	if (transcript.messages.length === 0) {
 		return (
-			<div
-				className="text-muted-foreground grid min-h-0 flex-1 place-items-center text-sm"
-				data-qa-id="subagent-pane-empty"
-			>
-				<div className="flex items-center gap-2">
-					<BotIcon className="size-4" />
-					Waiting for subagent activity...
+			<div className="flex min-h-0 flex-1 flex-col">
+				<SubagentTranscriptToolbar messages={transcript.messages} state={transcript.state} />
+				<div
+					className="text-muted-foreground grid min-h-0 flex-1 place-items-center text-sm"
+					data-qa-id="subagent-pane-empty"
+				>
+					<div className="flex items-center gap-2">
+						<BotIcon className="size-4" />
+						Waiting for subagent activity...
+					</div>
 				</div>
 			</div>
 		);
@@ -164,6 +216,7 @@ function SubagentTranscript({ childSessionId }: { childSessionId: string | undef
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col" data-qa-id="subagent-pane-transcript">
+			<SubagentTranscriptToolbar messages={transcript.messages} state={transcript.state} />
 			<ReadonlyThreadProvider messages={transcript.messages}>
 				<ReadonlyThread />
 			</ReadonlyThreadProvider>

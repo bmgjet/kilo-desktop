@@ -63,6 +63,11 @@
 			"description": "Derived per-session and per-work-session usage, context, speed, compaction, tool-call and error statistics."
 		},
 		{
+			"id": "tool-calls",
+			"home": "main",
+			"description": "Known agent tools, observed call statistics, remapping rules, and per-tool permission overrides."
+		},
+		{
 			"id": "agent-catalog",
 			"home": "main",
 			"description": "Read-only catalog of skills, commands, agents and live MCP server status for a directory."

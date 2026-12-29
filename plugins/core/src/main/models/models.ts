@@ -55,7 +55,7 @@ import { presentEnvNames } from "./present-env";
  * previous account was offered.
  *
  * Mutations hand credentials to Kilo, so they (and `customAiProvider`,
- * `presentEnv`) are refused to every caller but kilo.core, kilo.shell and
+ * `fetchCustomProviderModels`, `presentEnv`) are refused to every caller but kilo.core, kilo.shell and
  * the main kernel. Kilo's gateway and plugin-contributed AI providers are
  * managed elsewhere (the account, the contributing plugin) and refused too.
  *
@@ -67,7 +67,7 @@ import { presentEnvNames } from "./present-env";
 export interface ModelsOptions {
 	/** A client for the running Kilo server's model API. */
 	readonly createClient: CreateKiloModelsClient;
-	/** Reads Kilo's public gateway catalog. */
+	/** Reads Kilo's public gateway catalog and user-configured provider endpoints. */
 	readonly fetch: typeof globalThis.fetch;
 	/** The predecessors' saved preferences, adopted once. */
 	readonly savedPreferences?: SavedPreferenceSources;
@@ -242,6 +242,38 @@ export async function activateModels(sdk: PluginSdk, options: ModelsOptions): Pr
 				customAiProvider: async ({ aiProviderId }, caller) => {
 					assertCredentialCaller(caller);
 					return readCustomAiProvider(await connectClient(), aiProviderId);
+				},
+				fetchCustomProviderModels: async ({ aiProviderId, baseUrl, apiKey, headers }, caller) => {
+					assertCredentialCaller(caller);
+					let resolvedApiKey = apiKey?.trim();
+					if (resolvedApiKey === undefined && aiProviderId) {
+						const client = await connectClient();
+						const list = await client.listAiProviders();
+						resolvedApiKey = list.all.find((provider) => provider.id === aiProviderId)?.key?.trim();
+					}
+					const url = new URL("models", baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
+					const requestHeaders = Object.fromEntries(
+						Object.entries(headers ?? {}).filter(([key]) => key.toLowerCase() !== "authorization"),
+					);
+					if (resolvedApiKey) requestHeaders.Authorization = `Bearer ${resolvedApiKey}`;
+					const response = await options.fetch(url, { headers: requestHeaders });
+					if (!response.ok) {
+						throw new KernelError("BUSINESS", `Endpoint returned ${response.status}.`);
+					}
+					const data = (await response.json()) as {
+						data?: Array<{ id: string; name?: string }>;
+					} | null;
+					if (!data || !Array.isArray(data.data)) {
+						throw new KernelError("BUSINESS", "Endpoint did not return a valid models list.");
+					}
+					return {
+						models: data.data
+							.filter((model) => model && typeof model.id === "string" && model.id.length > 0)
+							.map((model) => ({
+								id: model.id,
+								...(typeof model.name === "string" && model.name ? { name: model.name } : {}),
+							})),
+					};
 				},
 				presentEnv: ({ names }, caller) => {
 					assertCredentialCaller(caller);

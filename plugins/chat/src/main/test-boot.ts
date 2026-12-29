@@ -198,6 +198,7 @@ export class FakeCore {
 					disconnectAiProvider: unused,
 					saveCustomAiProvider: unused,
 					customAiProvider: unused,
+					fetchCustomProviderModels: unused,
 					presentEnv: unused,
 				},
 			}));

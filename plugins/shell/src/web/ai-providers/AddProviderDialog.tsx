@@ -238,16 +238,6 @@ export function AddProviderDialog({
 										</InputGroupAddon>
 									) : null}
 								</InputGroup>
-								<Button
-									type="button"
-									variant="secondary"
-									disabled={pending}
-									onClick={openCustom}
-									data-qa-id="kilo-providers-add-custom"
-								>
-									<PlusIcon data-icon="inline-start" />
-									Custom provider
-								</Button>
 							</div>
 
 							{showList ? (
@@ -277,6 +267,18 @@ export function AddProviderDialog({
 						</div>
 
 						<DialogFooter>
+							<Button
+								type="button"
+								variant="secondary"
+								size="lg"
+								className="sm:mr-auto"
+								disabled={pending}
+								onClick={openCustom}
+								data-qa-id="kilo-providers-add-custom"
+							>
+								<PlusIcon data-icon="inline-start" />
+								Custom provider
+							</Button>
 							<Button type="button" variant="secondary" onClick={() => changeOpen(false)}>
 								Cancel
 							</Button>

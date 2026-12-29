@@ -22,6 +22,7 @@ import {
 	KiloServer,
 	KiloTerms,
 	KiloWorkStyle,
+	ToolCalls,
 	Models,
 	type KiloProfile,
 } from "../contracts";
@@ -137,12 +138,42 @@ describe("kilo.core", () => {
 		const { kernel, get } = await bootCore();
 
 		expect(kernel.pluginState("kilo.core")).toBe("active");
-		for (const domainObject of [KiloServer, KiloAccount, KiloTerms, Models, KiloWorkStyle]) {
+		for (const domainObject of [
+			KiloServer,
+			KiloAccount,
+			KiloTerms,
+			Models,
+			KiloWorkStyle,
+			ToolCalls,
+		]) {
 			expect(get.get(domainObject), domainObject.id).not.toBeNull();
 		}
 		expect(get.get(KernelFlags)!.lookup(EXTERNAL_AI_APPS_FLAG)).toMatchObject({
 			pluginId: "kilo.core",
 			value: false,
+		});
+	});
+
+	it("manages manual tool entries and remapping rules", async () => {
+		const { get } = await bootCore();
+		const toolCalls = get.get(ToolCalls)!;
+
+		await toolCalls.methods.addTool({ name: "custom_tool" });
+		await toolCalls.methods.setRemap({ name: "custom_tool", remapTo: "other_tool" });
+
+		expect(toolCalls.getState()).toEqual({
+			totalCalls: 0,
+			uniqueTools: 0,
+			tools: [
+				{
+					name: "custom_tool",
+					count: 0,
+					errors: 0,
+					manual: true,
+					permission: null,
+					remapTo: "other_tool",
+				},
+			],
 		});
 	});
 

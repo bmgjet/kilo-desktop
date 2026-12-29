@@ -5,16 +5,31 @@ import {
 	findDuplicate,
 	formFromCustomAiProvider,
 	generateProviderID,
+	modelsFromFetch,
 	toCustomAiProvider,
 	validateHeaders,
 	type CustomProviderFormState,
 } from "./custom-provider";
 
-const row = (id: string, patch: { reasoning?: boolean; supportsImages?: boolean } = {}) => ({
+const row = (
+	id: string,
+	patch: {
+		reasoning?: boolean;
+		supportsImages?: boolean;
+		inputPricePerMillion?: number;
+		outputPricePerMillion?: number;
+	} = {},
+) => ({
 	rowID: id,
 	id,
 	reasoning: patch.reasoning ?? false,
 	supportsImages: patch.supportsImages ?? false,
+	...(patch.inputPricePerMillion !== undefined
+		? { inputPricePerMillion: patch.inputPricePerMillion }
+		: {}),
+	...(patch.outputPricePerMillion !== undefined
+		? { outputPricePerMillion: patch.outputPricePerMillion }
+		: {}),
 });
 
 const FILLED: CustomProviderFormState = {
@@ -87,6 +102,64 @@ describe("toCustomAiProvider", () => {
 		});
 	});
 
+	it("converts input and output prices, including explicit zero", () => {
+		expect(
+			toCustomAiProvider(
+				{
+					...FILLED,
+					models: [
+						row("paid", { inputPricePerMillion: 0.5, outputPricePerMillion: 1.5 }),
+						row("free", { inputPricePerMillion: 0, outputPricePerMillion: 0 }),
+					],
+				},
+				{ aiProviderId: "vllm", apiKey: undefined },
+			),
+		).toEqual({
+			value: {
+				aiProviderId: "vllm",
+				name: "Local vLLM",
+				baseUrl: "http://127.0.0.1:8000/v1",
+				apiFormat: "openai-compatible",
+				models: [
+					{
+						modelId: "paid",
+						name: "paid",
+						reasoning: false,
+						attachments: false,
+						inputPricePerMillion: 0.5,
+						outputPricePerMillion: 1.5,
+					},
+					{
+						modelId: "free",
+						name: "free",
+						reasoning: false,
+						attachments: false,
+						inputPricePerMillion: 0,
+						outputPricePerMillion: 0,
+					},
+				],
+			},
+		});
+	});
+
+	it.each([
+		["only one price", row("model", { inputPricePerMillion: 1 })],
+		["a negative price", row("model", { inputPricePerMillion: -1, outputPricePerMillion: 2 })],
+		[
+			"a non-finite price",
+			row("model", { inputPricePerMillion: Number.NaN, outputPricePerMillion: 2 }),
+		],
+	])("rejects %s", (_name, model) => {
+		expect(
+			toCustomAiProvider(
+				{ ...FILLED, models: [model] },
+				{ aiProviderId: "vllm", apiKey: undefined },
+			),
+		).toEqual({
+			error: "Enter both input and output prices as non-negative numbers, or leave both blank",
+		});
+	});
+
 	it("keeps the stored key when the key wasn't changed", () => {
 		const result = toCustomAiProvider(FILLED, { aiProviderId: "vllm", apiKey: undefined });
 		expect("value" in result && result.value).not.toHaveProperty("apiKey");
@@ -117,6 +190,29 @@ describe("toCustomAiProvider", () => {
 	});
 });
 
+describe("modelsFromFetch", () => {
+	it("converts fetched models and skips IDs already in the form", () => {
+		const existing = [row("qwen")];
+		const fetched = modelsFromFetch(
+			[
+				{ id: "qwen", name: "Existing" },
+				{ id: "new-model", name: "New model" },
+				{ id: "new-model", name: "Duplicate" },
+			],
+			existing,
+		);
+
+		expect(fetched).toHaveLength(1);
+		expect(fetched[0]).toMatchObject({
+			id: "new-model",
+			name: "New model",
+			reasoning: false,
+			supportsImages: false,
+		});
+		expect(fetched[0]?.rowID).not.toBe(existing[0]?.rowID);
+	});
+});
+
 describe("formFromCustomAiProvider", () => {
 	it("fills the form from a saved provider, keeping model limits, with an empty key", () => {
 		const form = formFromCustomAiProvider({
@@ -132,6 +228,8 @@ describe("formFromCustomAiProvider", () => {
 					reasoning: true,
 					attachments: true,
 					contextWindow: 128_000,
+					inputPricePerMillion: 0.5,
+					outputPricePerMillion: 1.5,
 				},
 				{ modelId: "small", name: "Small", maxOutputTokens: 4_096 },
 			],
@@ -143,7 +241,14 @@ describe("formFromCustomAiProvider", () => {
 			apiKey: "",
 			headers: [{ key: "X-Title", value: "Desktop" }],
 			models: [
-				{ id: "llama", reasoning: true, supportsImages: true, contextWindow: 128_000 },
+				{
+					id: "llama",
+					reasoning: true,
+					supportsImages: true,
+					contextWindow: 128_000,
+					inputPricePerMillion: 0.5,
+					outputPricePerMillion: 1.5,
+				},
 				{ id: "small", reasoning: false, supportsImages: false, maxOutputTokens: 4_096 },
 			],
 		});
@@ -155,6 +260,8 @@ describe("formFromCustomAiProvider", () => {
 				reasoning: true,
 				attachments: true,
 				contextWindow: 128_000,
+				inputPricePerMillion: 0.5,
+				outputPricePerMillion: 1.5,
 			},
 			{
 				modelId: "small",

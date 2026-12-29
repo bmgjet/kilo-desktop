@@ -454,6 +454,7 @@ export function fakeCore(options: FakeCoreOptions = {}) {
 				disconnectAiProvider: unavailable,
 				saveCustomAiProvider: unavailable,
 				customAiProvider: () => null,
+				fetchCustomProviderModels: unavailable,
 				presentEnv: () => ({ names: [] }),
 			},
 		}));

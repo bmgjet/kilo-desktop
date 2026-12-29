@@ -47,6 +47,7 @@ function coreWithModels(sdk: PluginSdk) {
 			disconnectAiProvider: unused,
 			saveCustomAiProvider: unused,
 			customAiProvider: async () => null,
+			fetchCustomProviderModels: unused,
 			refresh: () => undefined,
 			presentEnv: async () => ({ names: [] }),
 			refreshGatewayCatalog: () => undefined,

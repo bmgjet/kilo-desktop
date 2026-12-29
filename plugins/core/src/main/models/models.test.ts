@@ -748,6 +748,77 @@ describe("AI provider mutations", () => {
 		});
 	});
 
+	it("fetches custom provider models with the supplied credentials", async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+			Response.json({
+				data: [{ id: "llama", name: "Llama" }, { id: "", name: "Empty" }, { id: "unnamed" }],
+			}),
+		);
+		const { asShell } = await bootModels({ fetch });
+
+		await expect(
+			asShell.methods.fetchCustomProviderModels({
+				baseUrl: "https://example.com/v1/",
+				apiKey: "sk-test",
+				headers: { "X-Title": "Desktop" },
+			}),
+		).resolves.toEqual({
+			models: [{ id: "llama", name: "Llama" }, { id: "unnamed" }],
+		});
+		const [input, init] = fetch.mock.calls[0]!;
+		expect(String(input)).toBe("https://example.com/v1/models");
+		expect(init).toEqual({
+			headers: { "X-Title": "Desktop", Authorization: "Bearer sk-test" },
+		});
+	});
+
+	it("uses a saved provider's stored key when fetching models without a supplied key", async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ data: [] }));
+		const fake = createFakeKiloClient({
+			list: {
+				all: [
+					{
+						id: "basalt",
+						name: "Basalt",
+						source: "custom",
+						key: "MyBasaltKey123",
+						models: {},
+					},
+				],
+				connected: ["basalt"],
+			},
+		});
+		const { asShell } = await bootModels({ fetch, fake });
+
+		await asShell.methods.fetchCustomProviderModels({
+			aiProviderId: "basalt",
+			baseUrl: "http://192.168.0.143:7232/v1",
+		});
+
+		const [input, init] = fetch.mock.calls[0]!;
+		expect(String(input)).toBe("http://192.168.0.143:7232/v1/models");
+		expect(init).toEqual({ headers: { Authorization: "Bearer MyBasaltKey123" } });
+	});
+
+	it("rejects unsuccessful and malformed custom provider model responses", async () => {
+		const unsuccessful = vi.fn<typeof globalThis.fetch>(
+			async () => new Response("no", { status: 401 }),
+		);
+		const first = await bootModels({ fetch: unsuccessful });
+		await expect(
+			first.asShell.methods.fetchCustomProviderModels({ baseUrl: "https://example.com/v1" }),
+		).rejects.toMatchObject({ code: "BUSINESS", message: "Endpoint returned 401." });
+
+		const malformed = vi.fn<typeof globalThis.fetch>(async () => Response.json({ data: null }));
+		const second = await bootModels({ fetch: malformed });
+		await expect(
+			second.asShell.methods.fetchCustomProviderModels({ baseUrl: "https://example.com/v1" }),
+		).rejects.toMatchObject({
+			code: "BUSINESS",
+			message: "Endpoint did not return a valid models list.",
+		});
+	});
+
 	it("refuses a custom AI provider that would replace another AI provider", async () => {
 		const { asShell, readsSettled, models } = await bootModels();
 		await readsSettled(1);
@@ -803,6 +874,7 @@ describe("AI provider mutations", () => {
 			() => asOther.methods.disconnectAiProvider({ aiProviderId: "openai" }),
 			() => asOther.methods.saveCustomAiProvider(custom),
 			() => asOther.methods.customAiProvider({ aiProviderId: "vllm" }),
+			() => asOther.methods.fetchCustomProviderModels({ baseUrl: "https://example.com/v1" }),
 			() => asOther.methods.presentEnv({ names: ["HOME"] }),
 		]) {
 			await expect(call()).rejects.toMatchObject({ code: "PERMISSION_DENIED" });

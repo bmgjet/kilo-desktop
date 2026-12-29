@@ -6,7 +6,7 @@
 	"description": "Electron shell for Kilo Desktop",
 	"author": "Anaconda, Inc.",
 	"license": "SEE LICENSE IN ../../LICENSE.md",
-	"productName": "Kilo",
+	"productName": "kilom",
 	"homepage": "https://kilo.ai",
 	"main": ".vite/build/main.js",
 	"scripts": {

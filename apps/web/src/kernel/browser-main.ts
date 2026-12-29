@@ -12,6 +12,13 @@ import {
 	type PluginRegistration,
 } from "@kilo-desktop/kernel";
 import { createMainKernel, type MainKernel } from "@kilo-desktop/kernel/main";
+import {
+	DEFAULT_THEME_SOURCE,
+	resolveShouldUseDarkColors,
+	THEME_SOURCES,
+	THEME_STORAGE_KEY,
+	type ThemeSource,
+} from "@kilo-desktop/ui/themes/theme-tokens";
 
 const DISABLED_PLUGINS_KEY = "kernel:disabled-plugins";
 
@@ -27,6 +34,17 @@ function loadDisabledPlugins(): string[] {
 const unavailable = (what: string) => () => {
 	throw new KernelError("UNAVAILABLE", `${what} isn't available in the browser.`);
 };
+
+function storedThemeSource(): ThemeSource {
+	let source: string | null;
+	try {
+		source = localStorage.getItem(THEME_STORAGE_KEY);
+	} catch {
+		return DEFAULT_THEME_SOURCE;
+	}
+	if (THEME_SOURCES.includes(source as ThemeSource)) return source as ThemeSource;
+	return DEFAULT_THEME_SOURCE;
+}
 
 /**
  * Browser mode (no Electron): runs the main kernel in the page, linked to the
@@ -108,9 +126,13 @@ export async function startBrowserMainKernel(options: {
 		},
 	}));
 	const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+	const initialSource = storedThemeSource();
 	const nativeTheme: DomainObjectProvider<typeof KernelNativeTheme> =
 		kernel.kernelSdk.domainObjects.provide(KernelNativeTheme, () => ({
-			initialState: { source: "system", shouldUseDarkColors: darkQuery.matches },
+			initialState: {
+				source: initialSource,
+				shouldUseDarkColors: resolveShouldUseDarkColors(initialSource, darkQuery.matches),
+			},
 			methods: {
 				setSource: ({ source }): void =>
 					nativeTheme.setState({

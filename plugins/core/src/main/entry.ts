@@ -10,6 +10,7 @@ import { activateAgent, type AgentLifecycle, type AgentOptions } from "./agent";
 import { activateFlags, type FlagsLifecycle, type FlagsOptions } from "./flags";
 import { activateModels, type ModelsOptions } from "./models/models";
 import { activateTelemetry, type TelemetryLifecycle, type TelemetryOptions } from "./telemetry";
+import { activateToolCalls } from "./tool-calls";
 import { activateWorkStyle, type WorkStyleOptions } from "./work-style";
 
 /** Each area's dependencies, built per activation (real ones in production, fakes in tests). */
@@ -43,7 +44,9 @@ export function createCoreMainEntry(options: CoreMainOptions): PluginEntry {
 			activateAccount(sdk, options.account(sdk));
 			agent = await activateAgent(sdk, options.agent(sdk));
 			await activateModels(sdk, options.models(sdk));
-			activateWorkStyle(sdk, options.workStyle(sdk));
+			const workStyle = options.workStyle(sdk);
+			activateWorkStyle(sdk, workStyle);
+			activateToolCalls(sdk, workStyle);
 			flags = activateFlags(sdk, options.flags(sdk));
 			telemetry = activateTelemetry(sdk, options.telemetry(sdk));
 		},

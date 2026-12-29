@@ -54,11 +54,28 @@ function fakeSchemeQuery(initiallyDark: boolean) {
 }
 
 afterEach(() => {
+	localStorage.removeItem("theme:v1");
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
 
 describe("browser-mode host primitives", () => {
+	it("defaults the native theme to dark without a saved source", async () => {
+		localStorage.removeItem("theme:v1");
+		fakeSchemeQuery(false);
+		const nativeTheme = (await start()).get(KernelNativeTheme)!;
+
+		expect(nativeTheme.getState()).toEqual({ source: "dark", shouldUseDarkColors: true });
+	});
+
+	it("restores a saved native theme source", async () => {
+		fakeSchemeQuery(true);
+		localStorage.setItem("theme:v1", "light");
+		const nativeTheme = (await start()).get(KernelNativeTheme)!;
+
+		expect(nativeTheme.getState()).toEqual({ source: "light", shouldUseDarkColors: false });
+	});
+
 	it("tracks the requested colour scheme", async () => {
 		const domains = await start();
 		const nativeTheme = domains.get(KernelNativeTheme)!;
@@ -92,14 +109,13 @@ describe("browser-mode host primitives", () => {
 	it("follows the OS colour scheme while set to System", async () => {
 		const scheme = fakeSchemeQuery(false);
 		const domains = await start();
+		const nativeTheme = domains.get(KernelNativeTheme)!;
+		await nativeTheme.methods.setSource({ source: "system" });
 
 		scheme.setDark(true);
 
 		expect(domains.get(KernelSystem)!.getState().appearance).toBe("dark");
-		expect(domains.get(KernelNativeTheme)!.getState()).toEqual({
-			source: "system",
-			shouldUseDarkColors: true,
-		});
+		expect(nativeTheme.getState()).toEqual({ source: "system", shouldUseDarkColors: true });
 	});
 
 	it("says which desktop-only shell actions are unavailable", async () => {

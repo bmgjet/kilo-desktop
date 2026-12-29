@@ -21,15 +21,15 @@ describe("app identity", () => {
 		});
 	});
 
-	it.each(["preview", "stable"] as const)("installs %s as the one Kilo app", (environment) => {
+	it.each(["preview", "stable"] as const)("installs %s as the one Kilom app", (environment) => {
 		expect(getAppIdentity(environment)).toEqual({
 			appBundleId: "ai.kilo.desktop",
 			environment,
 			executableName: "kilo-desktop",
-			productName: "Kilo",
+			productName: "kilom",
 			setupExecutableName: "Kilo-Setup.exe",
 			squirrelName: "KiloDesktop",
-			userDataName: "Kilo Desktop",
+			userDataName: "Kilom",
 			windowsAppUserModelId: "com.squirrel.KiloDesktop.kilo-desktop",
 		});
 	});

@@ -31,7 +31,7 @@ import {
 	saveCustomAiProvider,
 } from "./ai-provider-mutations";
 import { createContextLimitSync } from "./context-limit-sync";
-import { MASKED_API_KEY, reservedOutput } from "./custom-ai-provider";
+import { MASKED_API_KEY, reservedOutput, fromKiloProviderEntry } from "./custom-ai-provider";
 import { openDerivedLimits } from "./derived-limits";
 import { fetchGatewayModelDetails, GATEWAY_CATALOG_FRESH_MS } from "./gateway-catalog";
 import type { CreateKiloModelsClient, KiloModelsClient } from "./kilo-models-client";
@@ -204,6 +204,8 @@ export async function activateModels(sdk: PluginSdk, options: ModelsOptions): Pr
 	let accountChanges = 0;
 	let emptyListTimer: ReturnType<typeof setTimeout> | undefined;
 	const oauthControllers = new Map<string, AbortController>();
+	/** Cache of global config and provider list to avoid redundant API calls when expanding providers. */
+	let configCache: { config: Record<string, unknown>; list: { all: Array<{ id: string; key?: string }> } } | undefined;
 	const abortOAuth = (aiProviderId: string) => {
 		const controller = oauthControllers.get(aiProviderId);
 		if (!controller) return;
@@ -295,6 +297,8 @@ export async function activateModels(sdk: PluginSdk, options: ModelsOptions): Pr
 							derivedLimits.outputs.replace(aiProviderId, {});
 						}),
 					);
+					// Invalidate cache after disconnecting
+					configCache = undefined;
 				},
 				saveCustomAiProvider: async (provider, caller) => {
 					assertCredentialCaller(caller);
@@ -312,11 +316,21 @@ export async function activateModels(sdk: PluginSdk, options: ModelsOptions): Pr
 							derivedLimits.outputs.replace(provider.aiProviderId, reservedOutputs(provider));
 						}),
 					);
+					// Invalidate cache after saving
+					configCache = undefined;
 				},
 				customAiProvider: async ({ aiProviderId }, caller) => {
 					assertCredentialCaller(caller);
-					const client = await connectClient();
 					return exclusive(async () => {
+						// Use cached config and list if available to avoid redundant API calls
+						if (configCache) {
+							const { config, list } = configCache;
+							const hasStoredKey = Boolean(list.all.find((provider) => provider.id === aiProviderId)?.key);
+							const provider = fromKiloProviderEntry(aiProviderId, config.provider?.[aiProviderId], hasStoredKey);
+							return provider && withLimitOrigins(provider);
+						}
+						// Fallback to API calls if cache is not available
+						const client = await connectClient();
 						const provider = await readCustomAiProvider(client, aiProviderId);
 						return provider && withLimitOrigins(provider);
 					});
@@ -560,6 +574,8 @@ export async function activateModels(sdk: PluginSdk, options: ModelsOptions): Pr
 			client.readGlobalConfig(),
 			client.listAiProviderAuthMethods(),
 		]);
+		// Cache config and list for use when expanding providers
+		configCache = { config, list };
 		if (list.all.length === 0 && emptyListReads < EMPTY_LIST_RETRIES) {
 			emptyListReads += 1;
 			clearTimeout(emptyListTimer);

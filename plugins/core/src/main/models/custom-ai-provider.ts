@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
 	customAiProviderSchema,
+	isWithinCustomModelLimitRange,
 	type CustomAiProvider,
 	type CustomAiProviderApiFormat,
 } from "../../contracts";
@@ -29,7 +30,7 @@ const API_FORMAT_PACKAGES: Readonly<Record<CustomAiProviderApiFormat, CustomProv
 	"anthropic-messages": "@ai-sdk/anthropic",
 };
 
-function apiFormatOf(npm: CustomProviderPackage): CustomAiProviderApiFormat {
+export function apiFormatOf(npm: CustomProviderPackage): CustomAiProviderApiFormat {
 	const entry = Object.entries(API_FORMAT_PACKAGES).find(([, value]) => value === npm);
 	return entry![0] as CustomAiProviderApiFormat;
 }
@@ -58,13 +59,6 @@ const modelLimitSchema = z.object({
 	output: z.number().int().nonnegative(),
 });
 
-const modelCostSchema = z
-	.object({
-		input: z.number().nonnegative(),
-		output: z.number().nonnegative(),
-	})
-	.strict();
-
 const kiloProviderEntrySchema = z
 	.object({
 		npm: z.enum(CUSTOM_PROVIDER_PACKAGES).default(CUSTOM_PROVIDER_PACKAGE),
@@ -90,7 +84,6 @@ const kiloProviderEntrySchema = z
 						reasoning: z.boolean().optional(),
 						modalities: modelModalitiesSchema.optional(),
 						limit: modelLimitSchema.optional(),
-						cost: modelCostSchema.optional(),
 					})
 					.strict(),
 			)
@@ -109,7 +102,6 @@ export interface KiloProviderEntry {
 			reasoning?: true;
 			modalities?: ModelModalities;
 			limit?: { context: number; output: number };
-			cost?: { input: number; output: number };
 		}
 	>;
 }
@@ -174,7 +166,6 @@ function normalize(entry: z.output<typeof kiloProviderEntrySchema>): KiloProvide
 					...(model.reasoning ? { reasoning: true as const } : {}),
 					...(model.modalities ? { modalities: model.modalities } : {}),
 					...(model.limit ? { limit: model.limit } : {}),
-					...(model.cost ? { cost: model.cost } : {}),
 				},
 			]),
 		),
@@ -201,6 +192,33 @@ function existingModalities(existing: unknown, modelId: string): ModelModalities
 }
 
 /**
+ * The output limit written for a model with a context limit and no max output
+ * of its own. Kilo reads an output of 0 as 32,000 tokens and compacts once
+ * the rest of the context is used, which in a small context is every turn.
+ * The share is the one local models get.
+ */
+export function reservedOutput(context: number): number {
+	return Math.max(1, Math.min(32_000, Math.floor(context * 0.2)));
+}
+
+/** A saved model's limits; an unset one is absent. */
+export function savedLimits(model: unknown): { context?: number; output?: number } {
+	const limit = isRecord(model) && isRecord(model.limit) ? model.limit : {};
+	const context = positive(limit.context);
+	const output = positive(limit.output);
+	return { ...(context ? { context } : {}), ...(output ? { output } : {}) };
+}
+
+/** The limits to write for a model; undefined when neither is set. */
+export function limitEntry(
+	context: number | undefined,
+	output: number | undefined,
+): { context: number; output: number } | undefined {
+	if (context === undefined) return output === undefined ? undefined : { context: 0, output };
+	return { context, output: output ?? reservedOutput(context) };
+}
+
+/**
  * The entry to write for a custom provider. Without an `apiFormat` it keeps
  * the package of an existing entry (it may use the OpenAI or Anthropic SDK) and, when
  * `attachments` is unset, the modalities it had.
@@ -211,11 +229,6 @@ export function toKiloProviderEntry(
 ): { value: KiloProviderEntry } | { error: string } {
 	const existingNpm = isRecord(existing) ? existing.npm : undefined;
 	const keptNpm = isCustomProviderPackage(existingNpm) ? existingNpm : CUSTOM_PROVIDER_PACKAGE;
-	const partialPrice = provider.models.find(
-		(model) =>
-			(model.inputPricePerMillion === undefined) !== (model.outputPricePerMillion === undefined),
-	);
-	if (partialPrice) return { error: "Enter both input and output prices, or leave both blank" };
 	return sanitizeKiloProviderEntry({
 		npm: provider.apiFormat ? API_FORMAT_PACKAGES[provider.apiFormat] : keptNpm,
 		name: provider.name,
@@ -231,23 +244,14 @@ export function toKiloProviderEntry(
 					model.attachments === undefined
 						? previous
 						: resolveModalities(previous, model.attachments);
-				const hasLimit = model.contextWindow !== undefined || model.maxOutputTokens !== undefined;
-				const inputPrice = model.inputPricePerMillion;
-				const outputPrice = model.outputPricePerMillion;
-				const cost =
-					inputPrice !== undefined && outputPrice !== undefined
-						? { input: inputPrice, output: outputPrice }
-						: undefined;
+				const limit = limitEntry(model.contextWindow, model.maxOutputTokens);
 				return [
 					id,
 					{
 						name: model.name,
 						...(model.reasoning ? { reasoning: true } : {}),
 						...(modalities ? { modalities } : {}),
-						...(hasLimit
-							? { limit: { context: model.contextWindow ?? 0, output: model.maxOutputTokens ?? 0 } }
-							: {}),
-						...(cost ? { cost } : {}),
+						...(limit ? { limit } : {}),
 					},
 				];
 			}),
@@ -290,10 +294,13 @@ export function fromKiloProviderEntry(
 		models: Object.entries(models).flatMap(([modelId, model]) => {
 			if (!isRecord(model)) return [];
 			const modalities = modelModalitiesSchema.safeParse(model.modalities);
-			const limit = isRecord(model.limit) ? model.limit : {};
-			const contextWindow = positive(limit.context);
-			const maxOutputTokens = positive(limit.output);
-			const cost = modelCostSchema.safeParse(model.cost);
+			const { context, output } = savedLimits(model);
+			const contextWindow = isWithinCustomModelLimitRange(context, "contextWindow")
+				? context
+				: undefined;
+			const maxOutputTokens = isWithinCustomModelLimitRange(output, "maxOutputTokens")
+				? output
+				: undefined;
 			return [
 				{
 					modelId,
@@ -304,12 +311,6 @@ export function fromKiloProviderEntry(
 						: {}),
 					...(contextWindow ? { contextWindow } : {}),
 					...(maxOutputTokens ? { maxOutputTokens } : {}),
-					...(cost.success
-						? {
-								inputPricePerMillion: cost.data.input,
-								outputPricePerMillion: cost.data.output,
-							}
-						: {}),
 				},
 			];
 		}),
@@ -329,7 +330,6 @@ type ProviderPatch = Omit<KiloProviderEntry, "models" | "options"> & {
 			reasoning?: true | null;
 			modalities?: ModelModalities | null;
 			limit?: { context: number; output: number } | null;
-			cost?: { input: number; output: number } | null;
 		}
 	>;
 };
@@ -347,6 +347,12 @@ export function withCustomProviderDeletions(
 	const patched: ProviderPatch["models"] = { ...next.models };
 	const oldOptions = isRecord(existing.options) ? existing.options : {};
 	const oldHeaders = isRecord(oldOptions.headers) ? oldOptions.headers : {};
+	// A changed origin is a different server. An inline `options.apiKey` saved for
+	// the old one (the entry sanitizer strips it from new input, but config files
+	// can carry it) must not deep-merge through to the new server, so null it.
+	const clearsInlineApiKey =
+		typeof oldOptions.apiKey === "string" &&
+		originChanged(oldOptions.baseURL, next.options.baseURL);
 	const nextHeaders = next.options.headers;
 	const headers = (() => {
 		if (Object.keys(oldHeaders).length === 0) return nextHeaders;
@@ -378,13 +384,24 @@ export function withCustomProviderDeletions(
 				? { modalities: null }
 				: {}),
 			...(oldModel.limit !== undefined && newModel.limit === undefined ? { limit: null } : {}),
-			...(oldModel.cost !== undefined && newModel.cost === undefined ? { cost: null } : {}),
 		};
 	}
 
 	return {
 		...next,
-		options: { ...next.options, ...(headers !== undefined ? { headers } : {}) },
+		options: {
+			...next.options,
+			...(headers !== undefined ? { headers } : {}),
+			...(clearsInlineApiKey ? { apiKey: null } : {}),
+		},
 		models: patched,
 	};
+}
+
+/** Whether two base URLs point at different origins (both must be valid http(s) URLs). */
+function originChanged(oldBaseUrl: unknown, nextBaseUrl: string): boolean {
+	if (typeof oldBaseUrl !== "string" || !URL.canParse(oldBaseUrl) || !URL.canParse(nextBaseUrl)) {
+		return false;
+	}
+	return new URL(oldBaseUrl).origin !== new URL(nextBaseUrl).origin;
 }

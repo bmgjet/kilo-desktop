@@ -5,7 +5,9 @@ import {
 	findDuplicate,
 	formFromCustomAiProvider,
 	generateProviderID,
-	modelsFromFetch,
+	modelLabel,
+	needsContext,
+	parseTokenLimit,
 	toCustomAiProvider,
 	validateHeaders,
 	type CustomProviderFormState,
@@ -16,20 +18,16 @@ const row = (
 	patch: {
 		reasoning?: boolean;
 		supportsImages?: boolean;
-		inputPricePerMillion?: number;
-		outputPricePerMillion?: number;
+		contextWindow?: number;
+		maxOutputTokens?: number;
 	} = {},
 ) => ({
 	rowID: id,
 	id,
 	reasoning: patch.reasoning ?? false,
 	supportsImages: patch.supportsImages ?? false,
-	...(patch.inputPricePerMillion !== undefined
-		? { inputPricePerMillion: patch.inputPricePerMillion }
-		: {}),
-	...(patch.outputPricePerMillion !== undefined
-		? { outputPricePerMillion: patch.outputPricePerMillion }
-		: {}),
+	...(patch.contextWindow ? { contextWindow: patch.contextWindow } : {}),
+	...(patch.maxOutputTokens ? { maxOutputTokens: patch.maxOutputTokens } : {}),
 });
 
 const FILLED: CustomProviderFormState = {
@@ -102,64 +100,6 @@ describe("toCustomAiProvider", () => {
 		});
 	});
 
-	it("converts input and output prices, including explicit zero", () => {
-		expect(
-			toCustomAiProvider(
-				{
-					...FILLED,
-					models: [
-						row("paid", { inputPricePerMillion: 0.5, outputPricePerMillion: 1.5 }),
-						row("free", { inputPricePerMillion: 0, outputPricePerMillion: 0 }),
-					],
-				},
-				{ aiProviderId: "vllm", apiKey: undefined },
-			),
-		).toEqual({
-			value: {
-				aiProviderId: "vllm",
-				name: "Local vLLM",
-				baseUrl: "http://127.0.0.1:8000/v1",
-				apiFormat: "openai-compatible",
-				models: [
-					{
-						modelId: "paid",
-						name: "paid",
-						reasoning: false,
-						attachments: false,
-						inputPricePerMillion: 0.5,
-						outputPricePerMillion: 1.5,
-					},
-					{
-						modelId: "free",
-						name: "free",
-						reasoning: false,
-						attachments: false,
-						inputPricePerMillion: 0,
-						outputPricePerMillion: 0,
-					},
-				],
-			},
-		});
-	});
-
-	it.each([
-		["only one price", row("model", { inputPricePerMillion: 1 })],
-		["a negative price", row("model", { inputPricePerMillion: -1, outputPricePerMillion: 2 })],
-		[
-			"a non-finite price",
-			row("model", { inputPricePerMillion: Number.NaN, outputPricePerMillion: 2 }),
-		],
-	])("rejects %s", (_name, model) => {
-		expect(
-			toCustomAiProvider(
-				{ ...FILLED, models: [model] },
-				{ aiProviderId: "vllm", apiKey: undefined },
-			),
-		).toEqual({
-			error: "Enter both input and output prices as non-negative numbers, or leave both blank",
-		});
-	});
-
 	it("keeps the stored key when the key wasn't changed", () => {
 		const result = toCustomAiProvider(FILLED, { aiProviderId: "vllm", apiKey: undefined });
 		expect("value" in result && result.value).not.toHaveProperty("apiKey");
@@ -184,32 +124,73 @@ describe("toCustomAiProvider", () => {
 		).toEqual({ error });
 	});
 
+	it("saves the context and output limits entered", () => {
+		const result = toCustomAiProvider(
+			{ ...FILLED, models: [row("qwen", { contextWindow: 65_536, maxOutputTokens: 8_192 })] },
+			{ aiProviderId: "vllm", apiKey: undefined },
+		);
+		expect("value" in result && result.value.models[0]).toMatchObject({
+			contextWindow: 65_536,
+			maxOutputTokens: 8_192,
+		});
+	});
+
+	it("rejects a max output over half the model's context", () => {
+		expect(
+			toCustomAiProvider(
+				{ ...FILLED, models: [row("qwen", { contextWindow: 4_096, maxOutputTokens: 2_049 })] },
+				{ aiProviderId: "vllm", apiKey: undefined },
+			),
+		).toEqual({
+			error:
+				'Max output for "qwen" must leave room for the conversation (at most half its context)',
+		});
+	});
+
 	it("rejects what kilo.core's contract would", () => {
 		const result = toCustomAiProvider(FILLED, { aiProviderId: "Bad ID", apiKey: undefined });
 		expect(result).toHaveProperty("error");
 	});
 });
 
-describe("modelsFromFetch", () => {
-	it("converts fetched models and skips IDs already in the form", () => {
-		const existing = [row("qwen")];
-		const fetched = modelsFromFetch(
-			[
-				{ id: "qwen", name: "Existing" },
-				{ id: "new-model", name: "New model" },
-				{ id: "new-model", name: "Duplicate" },
-			],
-			existing,
-		);
+describe("parseTokenLimit", () => {
+	it.each([
+		["65536", 65_536],
+		[" 65,536 ", 65_536],
+		["32K", 32_768],
+		["128 k", 131_072],
+		["256", 256],
+		["1048576", 1_048_576],
+		["1048577", 1_048_577],
+		["2,000,000", 2_000_000],
+		["65536k", 67_108_864],
+		["100000000", 100_000_000],
+	])("reads %s", (text, tokens) => {
+		expect(parseTokenLimit(text, "contextWindow")).toBe(tokens);
+	});
 
-		expect(fetched).toHaveLength(1);
-		expect(fetched[0]).toMatchObject({
-			id: "new-model",
-			name: "New model",
-			reasoning: false,
-			supportsImages: false,
-		});
-		expect(fetched[0]?.rowID).not.toBe(existing[0]?.rowID);
+	it("leaves an empty field unset", () => {
+		expect(parseTokenLimit("  ", "contextWindow")).toBeUndefined();
+	});
+
+	it.each(["1.5", "1,5", "abc", "6553x", "k", "-1", "0", "255", "100000001", "100000k"])(
+		"refuses %s as a context",
+		(text) => {
+			expect(parseTokenLimit(text, "contextWindow")).toBeNull();
+		},
+	);
+
+	it("takes a max output down to one token", () => {
+		expect(parseTokenLimit("1", "maxOutputTokens")).toBe(1);
+		expect(parseTokenLimit("0", "maxOutputTokens")).toBeNull();
+	});
+});
+
+describe("needsContext", () => {
+	it("asks for a context of every named model without one", () => {
+		const typed = { ...row("typed"), typed: { contextWindow: "64k" } };
+		const rows = [row("qwen", { contextWindow: 32_768 }), row("llama"), typed, row(" ")];
+		expect(rows.filter(needsContext).map((model) => model.id)).toEqual(["llama"]);
 	});
 });
 
@@ -228,8 +209,6 @@ describe("formFromCustomAiProvider", () => {
 					reasoning: true,
 					attachments: true,
 					contextWindow: 128_000,
-					inputPricePerMillion: 0.5,
-					outputPricePerMillion: 1.5,
 				},
 				{ modelId: "small", name: "Small", maxOutputTokens: 4_096 },
 			],
@@ -241,14 +220,7 @@ describe("formFromCustomAiProvider", () => {
 			apiKey: "",
 			headers: [{ key: "X-Title", value: "Desktop" }],
 			models: [
-				{
-					id: "llama",
-					reasoning: true,
-					supportsImages: true,
-					contextWindow: 128_000,
-					inputPricePerMillion: 0.5,
-					outputPricePerMillion: 1.5,
-				},
+				{ id: "llama", reasoning: true, supportsImages: true, contextWindow: 128_000 },
 				{ id: "small", reasoning: false, supportsImages: false, maxOutputTokens: 4_096 },
 			],
 		});
@@ -260,8 +232,6 @@ describe("formFromCustomAiProvider", () => {
 				reasoning: true,
 				attachments: true,
 				contextWindow: 128_000,
-				inputPricePerMillion: 0.5,
-				outputPricePerMillion: 1.5,
 			},
 			{
 				modelId: "small",
@@ -272,4 +242,23 @@ describe("formFromCustomAiProvider", () => {
 			},
 		]);
 	});
+});
+
+describe("modelLabel", () => {
+	it.each([
+		["/Users/me/My Models/gemma-3-4b-it_q4_k_m_2cf33195a03e5c43.gguf", "gemma-3-4b-it (Q4_K_M)"],
+		["/models/Qwen3-8B-Q8_0.gguf", "Qwen3-8B (Q8_0)"],
+		["C:\\models\\llama.F16.gguf", "llama (F16)"],
+		["/models/big-Q4_K_M-00001-of-00003.gguf", "big (Q4_K_M)"],
+		["/models/custom.gguf", "custom"],
+	])("names the model file %s", (id, label) => {
+		expect(modelLabel(id)).toBe(label);
+	});
+
+	it.each(["gemma", "org/gemma-3-4b-q4_k_m", "deadbeef_2cf33195a03e5c43"])(
+		"keeps the server's own name %s",
+		(id) => {
+			expect(modelLabel(id)).toBe(id);
+		},
+	);
 });

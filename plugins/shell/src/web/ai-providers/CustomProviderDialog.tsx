@@ -343,6 +343,36 @@ function ModelTableRow({
 					data-qa-id={`kilo-providers-model-output-${index}`}
 				/>
 			</TableCell>
+			<TableCell>
+				<Input
+					inputMode="decimal"
+					className="tabular-nums"
+					placeholder="0.00"
+					aria-label={`Input price per million tokens for ${model.id}`}
+					value={model.inputPricePerMillion !== undefined ? String(model.inputPricePerMillion) : ""}
+					onChange={(event) => {
+						const value = event.target.value.trim();
+						const parsed = value === "" ? undefined : Number(value);
+						onUpdate(model.rowID, { inputPricePerMillion: parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined });
+					}}
+					data-qa-id={`kilo-providers-model-input-price-${index}`}
+				/>
+			</TableCell>
+			<TableCell>
+				<Input
+					inputMode="decimal"
+					className="tabular-nums"
+					placeholder="0.00"
+					aria-label={`Output price per million tokens for ${model.id}`}
+					value={model.outputPricePerMillion !== undefined ? String(model.outputPricePerMillion) : ""}
+					onChange={(event) => {
+						const value = event.target.value.trim();
+						const parsed = value === "" ? undefined : Number(value);
+						onUpdate(model.rowID, { outputPricePerMillion: parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined });
+					}}
+					data-qa-id={`kilo-providers-model-output-price-${index}`}
+				/>
+			</TableCell>
 			<TableCell className={CHECKBOX_CELL}>
 				<div className="flex justify-center">
 					<Checkbox
@@ -433,6 +463,12 @@ function ModelsTable({
 						<TableHead scope="col" className="w-24">
 							Max output
 						</TableHead>
+						<TableHead scope="col" className="w-20">
+							Input $/1M
+						</TableHead>
+						<TableHead scope="col" className="w-20">
+							Output $/1M
+						</TableHead>
 						<TableHead scope="col" className="w-[5.5rem] text-center">
 							Reasoning
 						</TableHead>
@@ -474,7 +510,7 @@ function ModelsTable({
 						</TableRow>
 						{paddingTop > 0 ? (
 							<tr aria-hidden="true">
-								<td colSpan={6} style={{ height: paddingTop, padding: 0 }} />
+								<td colSpan={8} style={{ height: paddingTop, padding: 0 }} />
 							</tr>
 						) : null}
 						{rows.map((virtualRow) => {

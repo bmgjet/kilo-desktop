@@ -1,10 +1,8 @@
 import {
-	CircleUserIcon,
 	CpuIcon,
 	InfoIcon,
 	KeyboardIcon,
 	PaletteIcon,
-	ShieldIcon,
 	WrenchIcon,
 } from "lucide-react";
 
@@ -15,10 +13,8 @@ import type { PluginSdk } from "@kilo-desktop/kernel";
 import { AboutSection, SettingsSection, type IconComponent } from "../../contracts";
 import { AboutSettings } from "./about/AboutSettings";
 import { AboutSupportSection } from "./about/AboutSupportSection";
-import { AccountSettings } from "./AccountSettings";
 import { AiProvidersSettings } from "./AiProvidersSettings";
 import { AppearanceSettings } from "./AppearanceSettings";
-import { PrivacySettings } from "./PrivacySettings";
 import { ShortcutsSettings } from "./ShortcutsSettings";
 import { ToolCallsSettings } from "./ToolCallsSettings";
 
@@ -27,9 +23,8 @@ export { ShortcutSettingsBridge } from "./shortcut-settings";
 
 /**
  * The settings area: the host (routes, layout and sidebar, exported for the
- * frame) and kilo.shell's own pages. About and Account only frame what other
- * contributions put in them; AI Providers frames the provider panels above
- * the ai-providers area's list.
+ * frame) and kilo.shell's own pages. About frames other contributions put in it;
+ * AI Providers frames the provider panels above the ai-providers area's list.
  */
 export function activateSettings(sdk: PluginSdk): void {
 	const section = (id: string, component: ComponentType, icon: IconComponent) =>
@@ -37,8 +32,6 @@ export function activateSettings(sdk: PluginSdk): void {
 	section("appearance", AppearanceSettings, PaletteIcon);
 	section("keyboard-shortcuts", ShortcutsSettings, KeyboardIcon);
 	section("about", AboutSettings, InfoIcon);
-	section("account", AccountSettings, CircleUserIcon);
-	section("privacy", PrivacySettings, ShieldIcon);
 	section("tool-calls", ToolCallsSettings, WrenchIcon);
 	section("ai-providers", AiProvidersSettings, CpuIcon);
 	sdk.extensions.implement(AboutSection, "support", AboutSupportSection);

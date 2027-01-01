@@ -3,8 +3,6 @@ import path from "node:path";
 
 import { BUNDLED_PLUGINS, webPluginIds, withEntries } from "@kilo-desktop/bundled-plugins";
 import type { PluginEntry, PluginRegistration } from "@kilo-desktop/kernel";
-import anacondaManifest from "@kilo-desktop/plugin-anaconda/plugin.json";
-import { anacondaMainEntry } from "@kilo-desktop/plugin-anaconda/main";
 import browserManifest from "@kilo-desktop/plugin-browser/plugin.json";
 import { browserMainEntry } from "@kilo-desktop/plugin-browser/main";
 import chatManifest from "@kilo-desktop/plugin-chat/plugin.json";
@@ -15,18 +13,10 @@ import coreManifest from "@kilo-desktop/plugin-core/plugin.json";
 import { coreMainEntry } from "@kilo-desktop/plugin-core/main";
 import filesManifest from "@kilo-desktop/plugin-files/plugin.json";
 import { filesMainEntry } from "@kilo-desktop/plugin-files/main";
-import environmentsManifest from "@kilo-desktop/plugin-environments/plugin.json";
-import { environmentsMainEntry } from "@kilo-desktop/plugin-environments/main";
 import gitManifest from "@kilo-desktop/plugin-git/plugin.json";
 import { gitMainEntry } from "@kilo-desktop/plugin-git/main";
-import localInferenceManifest from "@kilo-desktop/plugin-local-inference/plugin.json";
-import { localInferenceMainEntry } from "@kilo-desktop/plugin-local-inference/main";
-import marketplaceManifest from "@kilo-desktop/plugin-marketplace/plugin.json";
-import { marketplaceMainEntry } from "@kilo-desktop/plugin-marketplace/main";
 import nvidiaManifest from "@kilo-desktop/plugin-nvidia/plugin.json";
 import { nvidiaMainEntry } from "@kilo-desktop/plugin-nvidia/main";
-import notebookManifest from "@kilo-desktop/plugin-notebook/plugin.json";
-import { notebookMainEntry } from "@kilo-desktop/plugin-notebook/main";
 import shellManifest from "@kilo-desktop/plugin-shell/plugin.json";
 import { shellMainEntry } from "@kilo-desktop/plugin-shell/main";
 import terminalManifest from "@kilo-desktop/plugin-terminal/plugin.json";
@@ -46,11 +36,6 @@ export const MAIN_ENTRIES: Readonly<Record<string, PluginEntry>> = {
 	[filesManifest.id]: filesMainEntry,
 	[terminalManifest.id]: terminalMainEntry,
 	[browserManifest.id]: browserMainEntry,
-	[notebookManifest.id]: notebookMainEntry,
-	[marketplaceManifest.id]: marketplaceMainEntry,
-	[localInferenceManifest.id]: localInferenceMainEntry,
-	[environmentsManifest.id]: environmentsMainEntry,
-	[anacondaManifest.id]: anacondaMainEntry,
 	[nvidiaManifest.id]: nvidiaMainEntry,
 	[boardManifest.id]: boardMainEntry,
 	[configExplorerManifest.id]: configExplorerMainEntry,
@@ -60,8 +45,6 @@ export const MAIN_ENTRIES: Readonly<Record<string, PluginEntry>> = {
 const ASSET_PACKAGES: Readonly<Record<string, string>> = {
 	[coreManifest.id]: "@kilo-desktop/plugin-core",
 	[terminalManifest.id]: "@kilo-desktop/plugin-terminal",
-	[notebookManifest.id]: "@kilo-desktop/plugin-notebook",
-	[environmentsManifest.id]: "@kilo-desktop/plugin-environments",
 };
 
 export function mainRegistrations(): PluginRegistration[] {

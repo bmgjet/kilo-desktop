@@ -8,16 +8,6 @@ import filesManifest from "@kilo-desktop/plugin-files/plugin.json";
 import { FILES_DEFINITIONS } from "@kilo-desktop/plugin-files/contracts";
 import gitManifest from "@kilo-desktop/plugin-git/plugin.json";
 import { GIT_DEFINITIONS } from "@kilo-desktop/plugin-git/contracts";
-import notebookManifest from "@kilo-desktop/plugin-notebook/plugin.json";
-import { NOTEBOOK_DEFINITIONS } from "@kilo-desktop/plugin-notebook/contracts";
-import marketplaceManifest from "@kilo-desktop/plugin-marketplace/plugin.json";
-import { MARKETPLACE_DEFINITIONS } from "@kilo-desktop/plugin-marketplace/contracts";
-import localInferenceManifest from "@kilo-desktop/plugin-local-inference/plugin.json";
-import { LOCAL_INFERENCE_DEFINITIONS } from "@kilo-desktop/plugin-local-inference/contracts";
-import environmentsManifest from "@kilo-desktop/plugin-environments/plugin.json";
-import { ENVIRONMENTS_DEFINITIONS } from "@kilo-desktop/plugin-environments/contracts";
-import anacondaManifest from "@kilo-desktop/plugin-anaconda/plugin.json";
-import { ANACONDA_DEFINITIONS } from "@kilo-desktop/plugin-anaconda/contracts";
 import nvidiaManifest from "@kilo-desktop/plugin-nvidia/plugin.json";
 import { NVIDIA_DEFINITIONS } from "@kilo-desktop/plugin-nvidia/contracts";
 import boardManifest from "@kilo-desktop/plugin-workspace-board/plugin.json";
@@ -52,11 +42,6 @@ export const BUNDLED_PLUGINS: readonly BundledPlugin[] = [
 	{ manifest: filesManifest, definitions: FILES_DEFINITIONS },
 	{ manifest: terminalManifest, definitions: TERMINAL_DEFINITIONS },
 	{ manifest: browserManifest, definitions: BROWSER_DEFINITIONS },
-	{ manifest: notebookManifest, definitions: NOTEBOOK_DEFINITIONS },
-	{ manifest: marketplaceManifest, definitions: MARKETPLACE_DEFINITIONS },
-	{ manifest: localInferenceManifest, definitions: LOCAL_INFERENCE_DEFINITIONS },
-	{ manifest: environmentsManifest, definitions: ENVIRONMENTS_DEFINITIONS },
-	{ manifest: anacondaManifest, definitions: ANACONDA_DEFINITIONS },
 	{ manifest: nvidiaManifest, definitions: NVIDIA_DEFINITIONS },
 	{ manifest: boardManifest, definitions: BOARD_DEFINITIONS },
 	{ manifest: developerManifest, definitions: DEVELOPER_DEFINITIONS },

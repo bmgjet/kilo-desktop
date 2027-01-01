@@ -96,7 +96,7 @@ export function AddProviderDialog({
 	onCopyText: (text: string) => void;
 	onSaveCustom: (input: CustomAiProvider) => Promise<void>;
 }) {
-	const [choice, setChoice] = useState<ProviderChoice | null>(null);
+	const [choice, setChoice] = useState<ProviderChoice | null>({ type: "custom" });
 	const [search, setSearch] = useState("");
 	const [lockedBodyHeight, setLockedBodyHeight] = useState<number | null>(null);
 	const bodyRef = useRef<HTMLDivElement>(null);
@@ -189,7 +189,7 @@ export function AddProviderDialog({
 						blockedIds={blockedIds}
 						pending={pending}
 						error={saveError}
-						{...(!skipChooseStep ? { onBack: back } : {})}
+						{...(!skipChooseStep ? { onBack: () => onOpenChange(false) } : {})}
 						onCancel={() => changeOpen(false)}
 						onSubmit={onSaveCustom}
 					/>

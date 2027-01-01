@@ -735,10 +735,15 @@ export const KiloModelSelectorContent: FC<Pick<ComposerActionPopoverProps, "open
 	const selection = useChatModelSelection();
 	const { setModel, effort, setEffort, refreshCatalog, modelSource } = selection;
 	const isCatalogPending = selection.isCatalogPending;
-	// Providers added or removed in AI Providers (kilo.core) since the catalog
-	// was read show up when the picker opens.
+	// Refresh catalog in the background when the picker opens, without blocking the UI.
+	// This shows newly added models without making the user wait.
 	useEffect(() => {
-		if (open) refreshCatalog?.();
+		if (open && refreshCatalog) {
+			// Fire and forget - don't await, let it refresh in the background
+			void refreshCatalog().catch(() => {
+				// Silently ignore refresh errors - the cached data will still be shown
+			});
+		}
 	}, [open, refreshCatalog]);
 	const sourceProviderId = modelSource?.providerId;
 	const sourceStatus = modelSource?.status;

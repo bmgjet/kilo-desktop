@@ -59,6 +59,12 @@ const modelLimitSchema = z.object({
 	output: z.number().int().nonnegative(),
 });
 
+/** Kilo's cost; USD per million tokens. */
+const modelCostSchema = z.object({
+	input: z.number().nonnegative(),
+	output: z.number().nonnegative(),
+});
+
 const kiloProviderEntrySchema = z
 	.object({
 		npm: z.enum(CUSTOM_PROVIDER_PACKAGES).default(CUSTOM_PROVIDER_PACKAGE),
@@ -84,6 +90,7 @@ const kiloProviderEntrySchema = z
 						reasoning: z.boolean().optional(),
 						modalities: modelModalitiesSchema.optional(),
 						limit: modelLimitSchema.optional(),
+						cost: modelCostSchema.optional(),
 					})
 					.strict(),
 			)
@@ -102,6 +109,7 @@ export interface KiloProviderEntry {
 			reasoning?: true;
 			modalities?: ModelModalities;
 			limit?: { context: number; output: number };
+			cost?: { input: number; output: number };
 		}
 	>;
 }
@@ -166,6 +174,7 @@ function normalize(entry: z.output<typeof kiloProviderEntrySchema>): KiloProvide
 					...(model.reasoning ? { reasoning: true as const } : {}),
 					...(model.modalities ? { modalities: model.modalities } : {}),
 					...(model.limit ? { limit: model.limit } : {}),
+					...(model.cost ? { cost: model.cost } : {}),
 				},
 			]),
 		),
@@ -229,6 +238,11 @@ export function toKiloProviderEntry(
 ): { value: KiloProviderEntry } | { error: string } {
 	const existingNpm = isRecord(existing) ? existing.npm : undefined;
 	const keptNpm = isCustomProviderPackage(existingNpm) ? existingNpm : CUSTOM_PROVIDER_PACKAGE;
+	const partialPrice = provider.models.find(
+		(model) =>
+			(model.inputPricePerMillion === undefined) !== (model.outputPricePerMillion === undefined),
+	);
+	if (partialPrice) return { error: "Enter both input and output prices, or leave both blank" };
 	return sanitizeKiloProviderEntry({
 		npm: provider.apiFormat ? API_FORMAT_PACKAGES[provider.apiFormat] : keptNpm,
 		name: provider.name,
@@ -245,6 +259,10 @@ export function toKiloProviderEntry(
 						? previous
 						: resolveModalities(previous, model.attachments);
 				const limit = limitEntry(model.contextWindow, model.maxOutputTokens);
+				const cost =
+					model.inputPricePerMillion !== undefined && model.outputPricePerMillion !== undefined
+						? { input: model.inputPricePerMillion, output: model.outputPricePerMillion }
+						: undefined;
 				return [
 					id,
 					{
@@ -252,6 +270,7 @@ export function toKiloProviderEntry(
 						...(model.reasoning ? { reasoning: true } : {}),
 						...(modalities ? { modalities } : {}),
 						...(limit ? { limit } : {}),
+						...(cost ? { cost } : {}),
 					},
 				];
 			}),
@@ -301,6 +320,7 @@ export function fromKiloProviderEntry(
 			const maxOutputTokens = isWithinCustomModelLimitRange(output, "maxOutputTokens")
 				? output
 				: undefined;
+			const cost = modelCostSchema.safeParse(model.cost);
 			return [
 				{
 					modelId,
@@ -311,6 +331,12 @@ export function fromKiloProviderEntry(
 						: {}),
 					...(contextWindow ? { contextWindow } : {}),
 					...(maxOutputTokens ? { maxOutputTokens } : {}),
+					...(cost.success
+						? {
+								inputPricePerMillion: cost.data.input,
+								outputPricePerMillion: cost.data.output,
+							}
+						: {}),
 				},
 			];
 		}),
@@ -330,6 +356,7 @@ type ProviderPatch = Omit<KiloProviderEntry, "models" | "options"> & {
 			reasoning?: true | null;
 			modalities?: ModelModalities | null;
 			limit?: { context: number; output: number } | null;
+			cost?: { input: number; output: number } | null;
 		}
 	>;
 };
@@ -384,6 +411,7 @@ export function withCustomProviderDeletions(
 				? { modalities: null }
 				: {}),
 			...(oldModel.limit !== undefined && newModel.limit === undefined ? { limit: null } : {}),
+			...(oldModel.cost !== undefined && newModel.cost === undefined ? { cost: null } : {}),
 		};
 	}
 

@@ -248,20 +248,31 @@ export const customAiProviderSchema = z.object({
 	explicitHeaders: z.boolean().optional(),
 	models: z
 		.array(
-			z.object({
-				modelId: z.string().trim().min(1),
-				name: z.string().trim().min(1).max(200),
-				reasoning: z.boolean().optional(),
-				attachments: z.boolean().optional(),
-				contextWindow: customModelContextWindowSchema.optional(),
-				maxOutputTokens: customModelMaxOutputTokensSchema.optional(),
-				/**
-				 * The context size last read from the provider's server. While
-				 * `contextWindow` equals it, kilo.core keeps following the server;
-				 * any other `contextWindow` is the person's and is left alone.
-				 */
-				detectedContextWindow: customModelContextWindowSchema.optional(),
-			}),
+			z
+				.object({
+					modelId: z.string().trim().min(1),
+					name: z.string().trim().min(1).max(200),
+					reasoning: z.boolean().optional(),
+					attachments: z.boolean().optional(),
+					contextWindow: customModelContextWindowSchema.optional(),
+					maxOutputTokens: customModelMaxOutputTokensSchema.optional(),
+					/**
+					 * The context size last read from the provider's server. While
+					 * `contextWindow` equals it, kilo.core keeps following the server;
+					 * any other `contextWindow` is the person's and is left alone.
+					 */
+					detectedContextWindow: customModelContextWindowSchema.optional(),
+					/** USD per million input tokens. */
+					inputPricePerMillion: z.number().nonnegative().optional(),
+					/** USD per million output tokens. */
+					outputPricePerMillion: z.number().nonnegative().optional(),
+				})
+				.refine(
+					(model) =>
+						(model.inputPricePerMillion === undefined) ===
+						(model.outputPricePerMillion === undefined),
+					{ message: "Enter both input and output prices, or leave both blank" },
+				),
 		)
 		.min(1),
 });

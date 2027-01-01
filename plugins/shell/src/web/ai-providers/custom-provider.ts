@@ -48,6 +48,10 @@ export interface ModelRow {
 	readonly detectedContextWindow?: number | undefined;
 	/** Text in a limit's field that wasn't read yet, or can't be. */
 	readonly typed?: { readonly [Field in LimitField]?: string | undefined } | undefined;
+	/** USD per million input tokens; blank when unknown. */
+	readonly inputPricePerMillion?: number | undefined;
+	/** USD per million output tokens; blank when unknown. */
+	readonly outputPricePerMillion?: number | undefined;
 }
 
 export interface CustomProviderFormState {
@@ -135,6 +139,12 @@ export function formFromCustomAiProvider(provider: CustomAiProvider): CustomProv
 			...(model.detectedContextWindow
 				? { detectedContextWindow: model.detectedContextWindow }
 				: {}),
+			...(model.inputPricePerMillion !== undefined
+				? { inputPricePerMillion: model.inputPricePerMillion }
+				: {}),
+			...(model.outputPricePerMillion !== undefined
+				? { outputPricePerMillion: model.outputPricePerMillion }
+				: {}),
 		})),
 	};
 }
@@ -189,6 +199,21 @@ export function typedLimitError(model: ModelRow, field: LimitField): string | nu
 
 export function hasTypedLimitError(model: ModelRow): boolean {
 	return LIMIT_FIELD_NAMES.some((field) => typedLimitError(model, field) !== null);
+}
+
+export const MODEL_PRICE_ERROR =
+	"Enter both input and output prices as non-negative numbers, or leave both blank";
+
+export function validateModelPrices(
+	model: Pick<ModelRow, "inputPricePerMillion" | "outputPricePerMillion">,
+): string | null {
+	const input = model.inputPricePerMillion;
+	const output = model.outputPricePerMillion;
+	const invalid =
+		(input !== undefined && (!Number.isFinite(input) || input < 0)) ||
+		(output !== undefined && (!Number.isFinite(output) || output < 0)) ||
+		(input === undefined) !== (output === undefined);
+	return invalid ? MODEL_PRICE_ERROR : null;
 }
 
 /** What a limit's field shows. */
@@ -338,6 +363,8 @@ export function toCustomAiProvider(
 	if (models.length === 0) return { error: "At least one model is required" };
 	const limitError = models.map(tokenLimitError).find((error) => error !== null);
 	if (limitError) return { error: limitError };
+	const priceError = models.map(validateModelPrices).find((error) => error !== null);
+	if (priceError) return { error: priceError };
 	const headers = headerRecord(form.headers);
 	const provider: CustomAiProvider = {
 		aiProviderId: input.aiProviderId,
@@ -356,6 +383,12 @@ export function toCustomAiProvider(
 			...(model.maxOutputTokens ? { maxOutputTokens: model.maxOutputTokens } : {}),
 			...(model.contextWindow && model.contextWindow === model.detectedContextWindow
 				? { detectedContextWindow: model.detectedContextWindow }
+				: {}),
+			...(model.inputPricePerMillion !== undefined && model.outputPricePerMillion !== undefined
+				? {
+						inputPricePerMillion: model.inputPricePerMillion,
+						outputPricePerMillion: model.outputPricePerMillion,
+					}
 				: {}),
 		})),
 	};

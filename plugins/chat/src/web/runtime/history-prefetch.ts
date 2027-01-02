@@ -6,15 +6,15 @@ import type { KiloClient } from "@kilocode/sdk/v2/client";
  * until the chat's transcript loads or briefly otherwise. A chat's thread
  * loads its history with `session.get` and the newest page of
  * `session.messages`; a client made by `withPrefetchedHistory` answers those
- * from here, so the transcript shows without a round trip. (The older
- * messages the thread fetches next are not prefetched.)
+ * from here and starts the pair on the first opening read if nothing was
+ * prefetched. (The older messages the thread fetches next are not prefetched.)
  *
  * - An entry is only served while it is current: any event for its chat
  *   drops it (its replies may be missing what the event brought), as does its
  *   time running out. A dropped or failed entry just means the thread loads
  *   normally.
- * - Each reply is served once: a later load (a resync, a reopen) is the
- *   thread asking for what is current now.
+ * - The opening `get` may be taken repeatedly, but taking the first page ends
+ *   the entry: the adapter and controller opening one thread share a read.
  */
 
 /** How long a prefetched history waits to be opened. */
@@ -58,7 +58,7 @@ export class HistoryPrefetch {
 		if (chatId) this.#entries.delete(chatId);
 	}
 
-	/** `chatId`'s prefetched `kind` reply, once, while it is current. */
+	/** `chatId`'s prefetched `kind` reply while current; the first page ends the entry. */
 	take(chatId: string, kind: HistoryReply): Promise<unknown> | undefined {
 		const entry = this.#entries.get(chatId);
 		if (!entry) return undefined;
@@ -67,8 +67,8 @@ export class HistoryPrefetch {
 			return undefined;
 		}
 		const reply = entry.replies.get(kind);
-		entry.replies.delete(kind);
-		if (entry.replies.size === 0) this.#entries.delete(chatId);
+		if (!reply) return undefined;
+		if (kind === "messages") this.#entries.delete(chatId);
 		return reply;
 	}
 
@@ -113,10 +113,17 @@ export function withPrefetchedHistory(
 					) {
 						return method;
 					}
-					return (...args: unknown[]) =>
-						(isHistoryRead(sessionProp, args[0])
-							? prefetch.take(chatId, sessionProp)
-							: undefined) ?? Reflect.apply(method, sessionTarget, args);
+					return (...args: unknown[]) => {
+						const plainHistoryRead = isHistoryRead(sessionProp, args[0]);
+						const taken = plainHistoryRead ? prefetch.take(chatId, sessionProp) : undefined;
+						if (taken) return taken;
+						if (plainHistoryRead) {
+							prefetch.prefetch(chatId, client);
+							const prefetched = prefetch.take(chatId, sessionProp);
+							if (prefetched) return prefetched;
+						}
+						return Reflect.apply(method, sessionTarget, args);
+					};
 				},
 			});
 		},

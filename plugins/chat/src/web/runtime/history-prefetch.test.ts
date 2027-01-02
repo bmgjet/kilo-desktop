@@ -48,6 +48,22 @@ describe("withPrefetchedHistory", () => {
 		expect(network.messages).toHaveBeenCalledOnce();
 	});
 
+	it("shares one opening history read between the thread adapter and controller", async () => {
+		const { network, opened } = setup();
+
+		const [session, duplicate, messages] = await Promise.all([
+			opened.session.get({ sessionID: "ses_1" }),
+			opened.session.get({ sessionID: "ses_1" }),
+			opened.session.messages(FIRST_PAGE),
+		]);
+
+		expect(session.data).toEqual({ id: "ses_1" });
+		expect(duplicate.data).toEqual({ id: "ses_1" });
+		expect(messages.data).toEqual([{ info: { id: "msg_1" } }]);
+		expect(network.get).toHaveBeenCalledOnce();
+		expect(network.messages).toHaveBeenCalledOnce();
+	});
+
 	it("serves each prefetched reply once; a later load reads the server", async () => {
 		const { prefetch, network, opened } = setup();
 		prefetch.prefetch("ses_1", network.client);

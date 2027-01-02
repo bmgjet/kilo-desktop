@@ -347,7 +347,6 @@ async function renderList(
 
 async function openCustomDialog(screen: typeof page) {
 	await screen.getByTestId("kilo-providers-add-provider").click();
-	await screen.getByTestId("kilo-providers-add-custom").click();
 	await expect.element(screen.getByTestId("kilo-providers-custom-dialog")).toBeVisible();
 }
 
@@ -1719,6 +1718,28 @@ describe("AiProviderList", () => {
 		await vi.waitFor(() =>
 			expect(methods.saveCustomAiProvider.mock.calls[0]?.[0]?.models[0]).toMatchObject({
 				contextWindow: 65_536,
+			}),
+		);
+	});
+
+	it("allows decimal prices to be typed one character at a time", async () => {
+		const { screen, methods } = await renderList(
+			savedWith({ modelId: "qwen", name: "Qwen", contextWindow: 65_536 }),
+		);
+		await screen.getByTestId("kilo-providers-toggle-vllm").click();
+		const editor = screen.getByTestId("kilo-providers-editor-vllm");
+		const inputPrice = editor.getByTestId("kilo-providers-model-input-price-0");
+		const outputPrice = editor.getByTestId("kilo-providers-model-output-price-0");
+
+		await userEvent.type(inputPrice, "0.001");
+		await expect.element(inputPrice).toHaveValue("0.001");
+		await outputPrice.fill("0.002");
+		await editor.getByTestId("kilo-providers-custom-save").click();
+
+		await vi.waitFor(() =>
+			expect(methods.saveCustomAiProvider.mock.calls[0]?.[0]?.models[0]).toMatchObject({
+				inputPricePerMillion: 0.001,
+				outputPricePerMillion: 0.002,
 			}),
 		);
 	});

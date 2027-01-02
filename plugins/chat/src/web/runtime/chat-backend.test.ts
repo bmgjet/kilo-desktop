@@ -49,6 +49,7 @@ describe("createChatBackend", () => {
 		expect(sent).toEqual([
 			"GET /mcp",
 			"GET /session/s1",
+			"GET /session/s1/message",
 			"GET /mcp",
 			"POST /session/s1/prompt_async",
 			"GET /mcp",

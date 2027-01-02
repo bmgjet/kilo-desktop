@@ -110,7 +110,7 @@ import { useContextDetection, type DetectionStatus } from "./use-context-detecti
 const CUSTOM_PROVIDER_DOCS_URL = "https://kilo.ai/docs/ai-providers#custom-provider";
 /** The add row under the models table: the table's column widths and cell padding, so they line up. */
 const MODEL_ROW_LAYOUT =
-	"grid min-w-0 grid-cols-[minmax(0,1fr)_7.5rem_6rem_5.5rem_5.5rem_5rem] items-center py-2.5 *:min-w-0 *:px-2";
+	"grid min-w-0 grid-cols-[minmax(0,1fr)_7.5rem_6rem_5rem_5rem_5.5rem_5.5rem_5rem] items-center py-2.5 *:min-w-0 *:px-2";
 /** Centres a checkbox under its header, undoing the table's own checkbox padding. */
 const CHECKBOX_CELL = "[&:has([role=checkbox])]:pr-2";
 const HEADER_ROW_LAYOUT =
@@ -283,6 +283,8 @@ interface ModelTableRowProps {
 	readonly onRemove: (rowID: string) => void;
 }
 
+type PriceField = "inputPricePerMillion" | "outputPricePerMillion";
+
 function ModelTableRow({
 	model,
 	index,
@@ -298,6 +300,22 @@ function ModelTableRow({
 	onUpdate,
 	onRemove,
 }: ModelTableRowProps) {
+	// Partial decimal text such as "0." must survive parsing until a valid value is entered.
+	const [priceDrafts, setPriceDrafts] = useState<Partial<Record<PriceField, string>>>({});
+	const priceValue = (field: PriceField) =>
+		priceDrafts[field] ?? (model[field] !== undefined ? String(model[field]) : "");
+	const handlePriceChange = (field: PriceField, value: string) => {
+		setPriceDrafts((current) => ({ ...current, [field]: value }));
+		const parsed = value.trim() === "" ? undefined : Number(value);
+		const patch: Partial<ModelRow> = {
+			[field]: parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined,
+		};
+		onUpdate(model.rowID, patch);
+	};
+	const handlePriceBlur = (field: PriceField) => {
+		setPriceDrafts((current) => ({ ...current, [field]: undefined }));
+	};
+
 	const tableRowRef = (node: HTMLTableRowElement | null) => {
 		rowRef(node);
 		if (!node) return;
@@ -349,12 +367,9 @@ function ModelTableRow({
 					className="tabular-nums"
 					placeholder="0.00"
 					aria-label={`Input price per million tokens for ${model.id}`}
-					value={model.inputPricePerMillion !== undefined ? String(model.inputPricePerMillion) : ""}
-					onChange={(event) => {
-						const value = event.target.value.trim();
-						const parsed = value === "" ? undefined : Number(value);
-						onUpdate(model.rowID, { inputPricePerMillion: parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined });
-					}}
+					value={priceValue("inputPricePerMillion")}
+					onChange={(event) => handlePriceChange("inputPricePerMillion", event.target.value)}
+					onBlur={() => handlePriceBlur("inputPricePerMillion")}
 					data-qa-id={`kilo-providers-model-input-price-${index}`}
 				/>
 			</TableCell>
@@ -364,12 +379,9 @@ function ModelTableRow({
 					className="tabular-nums"
 					placeholder="0.00"
 					aria-label={`Output price per million tokens for ${model.id}`}
-					value={model.outputPricePerMillion !== undefined ? String(model.outputPricePerMillion) : ""}
-					onChange={(event) => {
-						const value = event.target.value.trim();
-						const parsed = value === "" ? undefined : Number(value);
-						onUpdate(model.rowID, { outputPricePerMillion: parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined });
-					}}
+					value={priceValue("outputPricePerMillion")}
+					onChange={(event) => handlePriceChange("outputPricePerMillion", event.target.value)}
+					onBlur={() => handlePriceBlur("outputPricePerMillion")}
 					data-qa-id={`kilo-providers-model-output-price-${index}`}
 				/>
 			</TableCell>
@@ -486,6 +498,8 @@ function ModelsTable({
 							<TableCell className="text-muted-foreground font-medium">All models</TableCell>
 							<TableCell />
 							<TableCell />
+							<TableCell />
+							<TableCell />
 							<TableCell className={CHECKBOX_CELL}>
 								<div className="flex justify-center">
 									<Checkbox
@@ -546,7 +560,7 @@ function ModelsTable({
 						})}
 						{paddingBottom > 0 ? (
 							<tr aria-hidden="true">
-								<td colSpan={6} style={{ height: paddingBottom, padding: 0 }} />
+								<td colSpan={8} style={{ height: paddingBottom, padding: 0 }} />
 							</tr>
 						) : null}
 					</TableBody>
@@ -1128,7 +1142,7 @@ export function CustomProviderForm({
 							</FieldDescription>
 						</div>
 						<div className="border-border overflow-x-auto rounded-lg border">
-							<div className="min-w-[38rem]">
+							<div className="min-w-[48rem]">
 								<ModelsTable
 									models={form.models}
 									allModelsSupportReasoning={allModelsSupportReasoning}
@@ -1191,6 +1205,8 @@ export function CustomProviderForm({
 												data-qa-id="kilo-providers-model-output-input"
 											/>
 										</div>
+										<div />
+										<div />
 										<div className="flex justify-center">
 											<Checkbox
 												checked={modelDraft.reasoning}

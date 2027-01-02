@@ -34,7 +34,12 @@ import { createContextLimitSync } from "./context-limit-sync";
 import { MASKED_API_KEY, reservedOutput, fromKiloProviderEntry } from "./custom-ai-provider";
 import { openDerivedLimits } from "./derived-limits";
 import { fetchGatewayModelDetails, GATEWAY_CATALOG_FRESH_MS } from "./gateway-catalog";
-import type { CreateKiloModelsClient, KiloModelsClient } from "./kilo-models-client";
+import type {
+	CreateKiloModelsClient,
+	KiloGlobalConfig,
+	KiloModelsClient,
+	KiloProviderList,
+} from "./kilo-models-client";
 import { activateModelPreferences, type SavedPreferenceSources } from "./model-preferences";
 import { presentEnvNames } from "./present-env";
 import { sanitizeContributedEnv, scrubInheritedServerEnv } from "../server-env-policy";
@@ -67,8 +72,9 @@ import { listServerModels } from "./server-models";
  * previous account was offered.
  *
  * Mutations hand credentials to Kilo, so they (and `customAiProvider`,
- * `presentEnv`) are refused to every caller but kilo.core, kilo.shell and
- * the main kernel. Kilo's gateway and plugin-contributed AI providers are
+ * `fetchCustomProviderModels`, `presentEnv`) are refused to every caller but
+ * kilo.core, kilo.shell and the main kernel. Kilo's gateway and
+ * plugin-contributed AI providers are
  * managed elsewhere (the account, the contributing plugin) and refused too.
  *
  * A custom AI provider's context limits can come from its server: the form
@@ -205,7 +211,7 @@ export async function activateModels(sdk: PluginSdk, options: ModelsOptions): Pr
 	let emptyListTimer: ReturnType<typeof setTimeout> | undefined;
 	const oauthControllers = new Map<string, AbortController>();
 	/** Cache of global config and provider list to avoid redundant API calls when expanding providers. */
-	let configCache: { config: Record<string, unknown>; list: { all: Array<{ id: string; key?: string }> } } | undefined;
+	let configCache: { config: KiloGlobalConfig; list: KiloProviderList } | undefined;
 	const abortOAuth = (aiProviderId: string) => {
 		const controller = oauthControllers.get(aiProviderId);
 		if (!controller) return;
@@ -325,8 +331,14 @@ export async function activateModels(sdk: PluginSdk, options: ModelsOptions): Pr
 						// Use cached config and list if available to avoid redundant API calls
 						if (configCache) {
 							const { config, list } = configCache;
-							const hasStoredKey = Boolean(list.all.find((provider) => provider.id === aiProviderId)?.key);
-							const provider = fromKiloProviderEntry(aiProviderId, config.provider?.[aiProviderId], hasStoredKey);
+							const hasStoredKey = Boolean(
+								list.all.find((provider) => provider.id === aiProviderId)?.key,
+							);
+							const provider = fromKiloProviderEntry(
+								aiProviderId,
+								config.provider?.[aiProviderId],
+								hasStoredKey,
+							);
 							return provider && withLimitOrigins(provider);
 						}
 						// Fallback to API calls if cache is not available
@@ -334,6 +346,38 @@ export async function activateModels(sdk: PluginSdk, options: ModelsOptions): Pr
 						const provider = await readCustomAiProvider(client, aiProviderId);
 						return provider && withLimitOrigins(provider);
 					});
+				},
+				fetchCustomProviderModels: async ({ aiProviderId, baseUrl, apiKey, headers }, caller) => {
+					assertCredentialCaller(caller);
+					let resolvedApiKey = apiKey?.trim();
+					if (resolvedApiKey === undefined && aiProviderId) {
+						const client = await connectClient();
+						const list = await client.listAiProviders();
+						resolvedApiKey = list.all.find((provider) => provider.id === aiProviderId)?.key?.trim();
+					}
+					const url = new URL("models", baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
+					const requestHeaders = Object.fromEntries(
+						Object.entries(headers ?? {}).filter(([key]) => key.toLowerCase() !== "authorization"),
+					);
+					if (resolvedApiKey) requestHeaders.Authorization = `Bearer ${resolvedApiKey}`;
+					const response = await options.fetch(url, { headers: requestHeaders });
+					if (!response.ok) {
+						throw new KernelError("BUSINESS", `Endpoint returned ${response.status}.`);
+					}
+					const data = (await response.json()) as {
+						data?: Array<{ id: string; name?: string }>;
+					} | null;
+					if (!data || !Array.isArray(data.data)) {
+						throw new KernelError("BUSINESS", "Endpoint did not return a valid models list.");
+					}
+					return {
+						models: data.data
+							.filter((model) => model && typeof model.id === "string" && model.id.length > 0)
+							.map((model) => ({
+								id: model.id,
+								...(typeof model.name === "string" && model.name ? { name: model.name } : {}),
+							})),
+					};
 				},
 				detectCustomModelContext: async (input, caller) => {
 					assertCredentialCaller(caller);

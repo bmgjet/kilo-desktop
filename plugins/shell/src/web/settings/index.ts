@@ -1,10 +1,4 @@
-import {
-	CpuIcon,
-	InfoIcon,
-	KeyboardIcon,
-	PaletteIcon,
-	WrenchIcon,
-} from "lucide-react";
+import { CpuIcon, InfoIcon, KeyboardIcon, PaletteIcon, WrenchIcon } from "lucide-react";
 
 import type { ComponentType } from "react";
 

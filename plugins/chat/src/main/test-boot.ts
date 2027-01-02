@@ -203,6 +203,7 @@ export class FakeCore {
 					cancelAiProviderOAuth: unused,
 					disconnectAiProvider: unused,
 					saveCustomAiProvider: unused,
+					fetchCustomProviderModels: unused,
 					customAiProvider: unused,
 					detectCustomModelContext: unused,
 					listCustomModels: unused,

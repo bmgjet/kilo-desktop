@@ -356,6 +356,23 @@ export const Models = defineDomainObject({
 		disconnectAiProvider: method(z.object({ aiProviderId: aiProviderIdSchema }), nothing),
 		/** Adds or replaces an OpenAI-compatible AI provider in the user's Kilo config. */
 		saveCustomAiProvider: method(customAiProviderSchema, nothing),
+		/** Fetches available models from a custom provider endpoint's /models API. */
+		fetchCustomProviderModels: method(
+			z.object({
+				aiProviderId: aiProviderIdSchema.optional(),
+				baseUrl: z.url(),
+				apiKey: z.string().optional(),
+				headers: z.record(z.string(), z.string()).optional(),
+			}),
+			z.object({
+				models: z.array(
+					z.object({
+						id: z.string(),
+						name: z.string().optional(),
+					}),
+				),
+			}),
+		),
 		/** The custom AI provider as saved, for editing; its key is masked. Null when absent. */
 		customAiProvider: method(
 			z.object({ aiProviderId: aiProviderIdSchema }),
